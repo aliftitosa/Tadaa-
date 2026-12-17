@@ -1,6 +1,11 @@
 # ML pipeline
 
-Everything used to produce the three Core ML models bundled in the iOS app.
+Everything used to produce the models bundled in the iOS app.
+
+> **Plan from Dec 2026:** models must run on iOS and Android, so the app no longer uses Vision, ARKit or
+> Foundation Models. The contracts for the new models (face parsing, retrained acne detector, MediaPipe
+> landmarks) are in [`models/`](models/README.md), with shared scripts `scripts/face_align.py` and
+> `scripts/export_model.py`. `AgeGenderViT` and `SkinTypeViT` below are retired and will be removed from the app.
 
 | Model | Task | Source | Notebook |
 |---|---|---|---|

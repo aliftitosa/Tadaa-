@@ -1,16 +1,26 @@
 import SwiftUI
 
-/// F3 – Studio. Live makeup arrives in stage 2–3 of the PRD timeline.
+/// F3 – Studio: live lipstick on your own face.
+/// Runs in demo mode (camera only) until the landmark and face parsing models are installed.
 struct StudioView: View {
 
-    @Environment(AppRouter.self) private var router
+    @State private var model = StudioViewModel()
 
     var body: some View {
-        TDComingSoonView(
-            title: "Studio",
-            message: "Makeup live di wajahmu lagi disiapin. Sambil nunggu, cek kondisi kulitmu dulu yuk.",
-            actionTitle: "Cek kulitku",
-            action: { router.selectedTab = .skin }
-        )
+        VStack(spacing: 16) {
+            StudioPreview(model: model)
+            StudioControls(model: model)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.tdInk)
+        .task { await model.start() }
+        .onDisappear { model.stop() }
     }
+}
+
+#Preview {
+    StudioView()
+        .preferredColorScheme(.dark)
 }

@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		44A0CC10305B000100A1279B /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		44A0CBCA304FCF4B00A1279B /* Tadaa.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tadaa.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		44A0CC10305B000100A1279B /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
