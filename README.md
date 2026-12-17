@@ -95,9 +95,11 @@ To enable them, run `ml/notebooks/vit-conversion/convert_vit_models_to_coreml.ip
 Acne detector (YOLO11n, 1024 px, ACNE04-v2 validation split): precision 0.61, recall 0.49, mAP@50 0.53,
 mAP@50-95 0.21. Details in [`ml/README.md`](ml/README.md).
 
-## Roadmap
+## Product docs & roadmap
 
-See [`docs/PROGRESS.md`](docs/PROGRESS.md).
+- [`docs/PRD.md`](docs/PRD.md) — product requirements for the Tadaa MVP (features F1–F7, acceptance criteria)
+- [`docs/SDD.md`](docs/SDD.md) — software design: architecture, data model, Foundation Models spec
+- [`docs/PROGRESS.md`](docs/PROGRESS.md) — SkinLens v1 progress log
 
 ## Credits & licenses
 
