@@ -24,3 +24,6 @@ __pycache__/
 *.onnx
 *.safetensors
 runs/
+
+# Local build values (Facebook App ID). Copy ios/Config.example.xcconfig to create it.
+ios/Config.xcconfig

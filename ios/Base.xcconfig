@@ -1,0 +1,8 @@
+// Build settings shared by every configuration.
+// Local values live in Config.xcconfig (git-ignored); see Config.example.xcconfig.
+// The include is optional, so a fresh clone still builds (sharing to Instagram Stories
+// then falls back to the iOS share sheet).
+
+FACEBOOK_APP_ID =
+
+#include? "Config.xcconfig"
