@@ -4,7 +4,7 @@ On-device beauty & fashion rehearsal for iPhone: try a look on your own face bef
 
 > Solo project, Apple Developer Academy – Challenge 6. Formerly **SkinLens**.
 > The app is being redesigned as Tadaa (realistic AR makeup, skin check, and later 3D outfits from photos of your own clothes).
-> The code in `ios/` is still the SkinLens v1 skin-analysis app described below.
+> Stage 1 (foundation) is in progress: the app is renamed to Tadaa with the new design system and tab navigation; the skin check below still uses the SkinLens v1 screens.
 > Tadaa is a wellness app, not a medical device. Results are estimates, not a diagnosis.
 
 <!-- Add screenshots here, e.g. docs/media/onboarding.png, docs/media/result.png -->
@@ -34,7 +34,7 @@ flowchart LR
     H --> I[Foundation Models<br/>skincare plan]
 ```
 
-Key implementation details (`ios/SkinLens/Core/ML`):
+Key implementation details (`ios/Tadaa/Core/ML`):
 
 - `ImagePreprocessor` redraws camera photos upright before inference and letterboxes the detector input with
   gray padding, matching how Ultralytics trains.
@@ -52,20 +52,15 @@ PyTorch · Hugging Face Transformers · coremltools
 ```
 .
 ├── ios/                         Xcode project
-│   ├── SkinLens.xcodeproj
-│   └── SkinLens/
-│       ├── App/                 App entry, root navigation, view model
-│       ├── Features/            One folder per screen
-│       │   ├── Onboarding/
-│       │   ├── Capture/         Camera + photo picker
-│       │   ├── Analysis/        Loading / scanning screen
-│       │   ├── Result/          Photo with acne boxes + metrics
-│       │   └── Recommendation/
+│   ├── Tadaa.xcodeproj
+│   └── Tadaa/
+│       ├── App/                 TadaaApp, AppRouter, tab shell
+│       ├── Features/            One folder per feature (Onboarding, Home, Studio, SkinCheck, Wardrobe, Profile)
 │       ├── Core/
-│       │   ├── ML/              Preprocessing, face crop, YOLO decoding, analysis service
-│       │   ├── Recommendation/  Foundation Models prompt + generable types
-│       │   └── Models/          Plain data types
-│       └── Resources/           Assets and Core ML models
+│       │   ├── DesignSystem/    Color and font tokens, TD* components
+│       │   ├── SkinAnalysis/    Preprocessing, face crop, YOLO decoding, analysis service
+│       │   └── Advisor/         Foundation Models prompts + generable types
+│       └── Resources/           Assets, fonts (Bricolage Grotesque, OFL), Core ML models
 ├── ml/                          Training, evaluation and conversion notebooks (see ml/README.md)
 └── docs/                        Media and progress notes
 ```
@@ -74,7 +69,7 @@ PyTorch · Hugging Face Transformers · coremltools
 
 Requirements: Xcode 26+, iOS 26+ device (camera; Apple Intelligence is needed for recommendations).
 
-1. Clone the repo and open `ios/SkinLens.xcodeproj`.
+1. Clone the repo and open `ios/Tadaa.xcodeproj`.
 2. Set your own signing team in *Signing & Capabilities*.
 3. Run on a device.
 
@@ -88,7 +83,7 @@ Requirements: Xcode 26+, iOS 26+ device (camera; Apple Intelligence is needed fo
 
 The app builds and runs without the two ViT models; the age, gender and skin-type cards then show "—".
 To enable them, run `ml/notebooks/vit-conversion/convert_vit_models_to_coreml.ipynb` and copy both
-`.mlpackage` folders into `ios/SkinLens/Resources/MLModels/`.
+`.mlpackage` folders into `ios/Tadaa/Resources/MLModels/`.
 
 ## Model performance
 

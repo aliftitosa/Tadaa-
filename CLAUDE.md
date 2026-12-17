@@ -32,4 +32,7 @@ Kalau kode yang diminta bertentangan dengan PRD atau SDD, berhenti dan tanyakan 
 
 ## Kondisi repo saat ini
 
-Kode di `ios/` masih app SkinLens versi 1. Pipeline cek kulit di `ios/SkinLens/Core/ML` sudah memakai model asli dan akan dipindahkan ke `Core/SkinAnalysis/` saat project di-rename ke Tadaa (tahap 1 di PRD).
+- Tahap 1 (fondasi) di branch `tahap-1/fondasi`: project sudah bernama Tadaa (`ios/Tadaa.xcodeproj`), design system ada di `Core/DesignSystem`, dan navigasi tab sudah jalan.
+- Tab Kulit masih memakai layar cek kulit SkinLens v1 di `Features/SkinCheck`. Logika ML-nya (`Core/SkinAnalysis`) sudah memakai model asli; tampilannya didesain ulang di tahap 5.
+- Studio, Lemari, dan Aku masih placeholder (`TDComingSoonView`).
+- `AppEnvironment` dibuat saat layanan pertama (CameraService) masuk di tahap 2.

@@ -1,0 +1,11 @@
+import SwiftUI
+
+/// App-wide navigation state. Features switch tabs through this instead of owning navigation.
+@Observable
+final class AppRouter {
+    var selectedTab: AppTab = .home
+}
+
+nonisolated enum AppStorageKey {
+    static let hasCompletedOnboarding = "hasCompletedOnboarding"
+}

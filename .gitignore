@@ -12,8 +12,8 @@ _local/
 
 # Core ML models over GitHub's 100 MB limit. Regenerate with
 # ml/notebooks/vit-conversion/convert_vit_models_to_coreml.ipynb (see README).
-ios/SkinLens/Resources/MLModels/AgeGenderViT.mlpackage/
-ios/SkinLens/Resources/MLModels/SkinTypeViT.mlpackage/
+ios/Tadaa/Resources/MLModels/AgeGenderViT.mlpackage/
+ios/Tadaa/Resources/MLModels/SkinTypeViT.mlpackage/
 
 # Python
 .venv/
