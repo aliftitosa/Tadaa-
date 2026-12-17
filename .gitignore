@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+
+# Local-only data: datasets, raw checkpoints, Create ML projects, design sources
+_local/
+
+# Core ML models over GitHub's 100 MB limit. Regenerate with
+# ml/notebooks/vit-conversion/convert_vit_models_to_coreml.ipynb (see README).
+ios/SkinLens/Resources/MLModels/AgeGenderViT.mlpackage/
+ios/SkinLens/Resources/MLModels/SkinTypeViT.mlpackage/
+
+# Python
+.venv/
+*.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.pt
+*.onnx
+*.safetensors
+runs/
