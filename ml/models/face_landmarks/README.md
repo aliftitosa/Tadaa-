@@ -12,6 +12,7 @@ The crop (`ml/scripts/face_align.py`, Swift `FaceAligner`) depends **only on the
 different landmark tools give nearly the same crop. To absorb the small remaining difference, train with
 light jitter augmentation: rotation ±8°, scale ±10 %, shift ±5 % of the crop.
 
-Download `face_landmarker.task` from the "Models" section of the
-[Face Landmarker page](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker)
-into `_local/` (it is only needed in Python).
+Download `face_landmarker.task` (notebook 03 does it automatically) from
+https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/face_landmarker.task
+into `_local/models/`. It is only needed in Python. Check the licence on its
+[model card](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker).
