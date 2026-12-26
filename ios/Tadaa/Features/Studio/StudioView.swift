@@ -14,7 +14,7 @@ struct StudioView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.tdInk)
+        .background(Color.tdBackground)
         .task { await model.start() }
         .onDisappear { model.stop() }
     }
@@ -22,5 +22,4 @@ struct StudioView: View {
 
 #Preview {
     StudioView()
-        .preferredColorScheme(.dark)
 }

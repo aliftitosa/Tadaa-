@@ -42,7 +42,7 @@ struct OnboardingView: View {
             .padding(.horizontal, 28)
             .padding(.bottom, 24)
         }
-        .background(Color.tdInk.ignoresSafeArea())
+        .background(Color.tdBackground.ignoresSafeArea())
     }
 
     private var hero: some View {
@@ -68,5 +68,4 @@ struct OnboardingView: View {
 
 #Preview {
     OnboardingView {}
-        .preferredColorScheme(.dark)
 }

@@ -133,6 +133,5 @@ private struct TrailingIconLabelStyle: LabelStyle {
 #Preview {
     HomeView()
         .environment(AppRouter())
-        .background(Color.tdInk)
-        .preferredColorScheme(.dark)
+        .background(Color.tdBackground)
 }

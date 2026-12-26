@@ -21,5 +21,4 @@ struct SkinCheckFlowView: View {
 
 #Preview {
     SkinCheckFlowView()
-        .preferredColorScheme(.dark)
 }

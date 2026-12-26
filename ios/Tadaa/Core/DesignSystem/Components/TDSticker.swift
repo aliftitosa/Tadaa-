@@ -20,5 +20,5 @@ struct TDSticker: View {
 #Preview {
     TDSticker(text: "ini kamu, bukan filter", angle: 8)
         .padding(40)
-        .background(Color.tdInk)
+        .background(Color.tdBackground)
 }

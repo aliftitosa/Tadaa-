@@ -13,7 +13,7 @@ struct AnalysisView: View {
             // Scanning Visualizer
             ZStack {
                 Circle()
-                    .stroke(Color.tdLilac.opacity(0.2), lineWidth: 15)
+                    .stroke(Color.tdAccent.opacity(0.2), lineWidth: 15)
                     .frame(width: 260, height: 260)
                     .scaleEffect(pulseScale)
                     .onAppear {
@@ -30,7 +30,7 @@ struct AnalysisView: View {
                         .clipShape(Circle())
                         .overlay(
                             Circle()
-                                .stroke(Color.tdLilac, lineWidth: 3)
+                                .stroke(Color.tdAccent, lineWidth: 3)
                         )
                 } else {
                     Circle()
@@ -42,7 +42,7 @@ struct AnalysisView: View {
                 Rectangle()
                     .fill(
                         LinearGradient(
-                            colors: [Color.tdLilac.opacity(0), Color.tdLilac.opacity(0.8), Color.tdLilac.opacity(0)],
+                            colors: [Color.tdAccent.opacity(0), Color.tdAccent.opacity(0.8), Color.tdAccent.opacity(0)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -59,7 +59,7 @@ struct AnalysisView: View {
             VStack(spacing: 12) {
                 ProgressView()
                     .controlSize(.large)
-                    .tint(Color.tdLilac)
+                    .tint(Color.tdAccent)
                 
                 Text("Analyzing Your Skin...")
                     .font(.title2.bold())

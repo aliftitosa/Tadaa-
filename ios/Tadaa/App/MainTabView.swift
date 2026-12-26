@@ -17,7 +17,7 @@ struct MainTabView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.tdInk.ignoresSafeArea())
+        .background(Color.tdBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             TDTabBar(selection: $router.selectedTab)
                 .padding(.bottom, 4)
@@ -28,5 +28,4 @@ struct MainTabView: View {
 #Preview {
     MainTabView()
         .environment(AppRouter())
-        .preferredColorScheme(.dark)
 }

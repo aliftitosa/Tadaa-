@@ -38,7 +38,7 @@ private struct StudioPreviewContent: View {
                     .scaledToFill()
             } else {
                 ProgressView()
-                    .tint(Color.tdLilac)
+                    .tint(Color.tdAccent)
             }
         }
     }

@@ -27,6 +27,6 @@ struct TDComingSoonView: View {
         .padding(.horizontal, 24)
         .padding(.top, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.tdInk)
+        .background(Color.tdBackground)
     }
 }

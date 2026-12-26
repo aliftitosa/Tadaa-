@@ -20,9 +20,9 @@ struct TDPolaroid<Content: View>: View {
         .padding(.top, 8)
         .padding(.horizontal, 8)
         .padding(.bottom, caption == nil ? 8 : 12)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.tdText))
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.tdPaper))
         .rotationEffect(.degrees(angle))
-        .shadow(color: .black.opacity(0.45), radius: 24, y: 16)
+        .shadow(color: Color.tdShadow, radius: 24, y: 16)
     }
 }
 
@@ -49,5 +49,5 @@ struct TDPhotoPlaceholder: View {
             .frame(width: 220, height: 260)
     }
     .padding(40)
-    .background(Color.tdInk)
+    .background(Color.tdBackground)
 }

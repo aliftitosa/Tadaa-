@@ -77,5 +77,5 @@ struct TDTabBar: View {
     @Previewable @State var tab = AppTab.home
     TDTabBar(selection: $tab)
         .padding(.vertical, 40)
-        .background(Color.tdInk)
+        .background(Color.tdBackground)
 }

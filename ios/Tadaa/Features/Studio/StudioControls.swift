@@ -39,13 +39,13 @@ struct StudioControls: View {
                     Text("Ketebalan")
                     Spacer()
                     Text(model.intensityLabel)
-                        .foregroundStyle(Color.tdLilac)
+                        .foregroundStyle(Color.tdAccent)
                 }
                 .font(.tdBody(15, weight: .semiBold))
                 .foregroundStyle(Color.tdText)
 
                 Slider(value: $model.intensity, in: 0.15...1)
-                    .tint(Color.tdLilac)
+                    .tint(Color.tdAccent)
                     .accessibilityValue(model.intensityLabel)
             }
             .disabled(model.selectedShade == nil)
@@ -64,7 +64,7 @@ private struct ShadeSwatch: View {
                 .fill(Color(hex: shade.hex))
                 .frame(width: 48, height: 48)
                 .padding(4)
-                .overlay(Circle().stroke(isSelected ? Color.tdLilac : Color.tdHairline, lineWidth: isSelected ? 3 : 1))
+                .overlay(Circle().stroke(isSelected ? Color.tdAccent : Color.tdHairline, lineWidth: isSelected ? 3 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(shade.name)

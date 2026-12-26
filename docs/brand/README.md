@@ -2,7 +2,13 @@
 
 Mascot: **Mera**, a peacock (merak). Inspired by Tari Merak from West Java, where the male peacock fans its tail to charm — the same "get ready, then reveal" moment as the app. The tail feathers are lipstick swatches.
 
-App icon concept: **"Detik Tadaa!"** — a close-up of Mera at the exact second the tail fans open, with the feathers spilling past the icon edge. The crop and soft shading follow the "moment right before" idea.
+App icon concept: **"Lima bulu"** (gestalt). Five separate feathers, alternating lime and lilac with an ink outline, plus one dot. The eye joins the pieces into a peacock fanning its tail; the middle feather and the dot also read as the "!" of Tadaa!. Background lilac in light mode, ink in dark mode (there the dot turns lilac, since ink on ink would vanish).
+
+Contrast: lime and lilac never touch each other directly; the ink outline sits between every feather and the background.
+
+Splash: on every launch the tail fans open, the dot pops in and three lime sparkles appear (`SplashView`, drawn by `TadaaMark`, which uses the same numbers as `icon-any.svg`). The launch screen background is the `LaunchBackground` colour asset, equal to `Color.tdSplash`.
+
+The previous icon, "Detik Tadaa!" (Mera close-up), is in git history.
 
 ## Colors (only these three)
 
