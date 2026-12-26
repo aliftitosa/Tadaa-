@@ -1,5 +1,6 @@
 import CoreGraphics
 import Observation
+import UIKit
 
 /// F3 – Studio state: camera, chosen shade, intensity, and which models are installed.
 @Observable
@@ -49,7 +50,9 @@ final class StudioViewModel {
             return
         }
         do {
-            try camera.configure()
+            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+            defer { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+            try camera.configure(heldIn: UIDevice.current.orientation)
         } catch {
             cameraState = .failed
             return

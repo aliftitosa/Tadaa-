@@ -1,4 +1,5 @@
 import AVFoundation
+import UIKit
 
 /// Front camera as an `AsyncStream` of frames. Plain AVFoundation on purpose (no ARKit, no Vision):
 /// all face understanding comes from our own portable models, and this class maps 1:1 to CameraX on Android.
@@ -23,7 +24,8 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
     }
 
     /// Front camera, 1280×720 BGRA, portrait, mirrored. Safe to call more than once.
-    func configure() throws {
+    /// `orientation` is how the phone is held right now; it is only used to work out the portrait angle.
+    func configure(heldIn orientation: UIDeviceOrientation) throws {
         guard !isConfigured else { return }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -43,15 +45,35 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
         session.addOutput(output)
 
         if let connection = output.connection(with: .video) {
-            if connection.isVideoRotationAngleSupported(90) {
-                connection.videoRotationAngle = 90
-            }
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
                 connection.isVideoMirrored = true
             }
+            // Not a fixed 90°: front cameras are mounted differently per model
+            // (90° on iPhone 16 and earlier, 0° on the iPhone 17 Center Stage camera).
+            let angle = Self.portraitRotationAngle(for: device, heldIn: orientation)
+            if connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
         }
         isConfigured = true
+    }
+
+    /// The rotation that makes this camera's frames upright on a portrait screen. The app is portrait-only,
+    /// so the angle stays fixed even when the phone is turned. The rotation coordinator knows how the camera
+    /// is mounted, but its angle follows gravity, so we take back the part that comes from how the phone is held.
+    static func portraitRotationAngle(for device: AVCaptureDevice, heldIn orientation: UIDeviceOrientation) -> CGFloat {
+        let horizonAngle = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+            .videoRotationAngleForHorizonLevelCapture
+        // Front camera: turning the phone to landscape-left adds 90°, landscape-right takes 90° away.
+        let fromHolding: CGFloat = switch orientation {
+        case .landscapeLeft: 90
+        case .landscapeRight: -90
+        case .portraitUpsideDown: 180
+        default: 0          // portrait, flat on a table or unknown: treat as portrait
+        }
+        let angle = (horizonAngle - fromHolding).truncatingRemainder(dividingBy: 360)
+        return angle < 0 ? angle + 360 : angle
     }
 
     /// Newest frames only: while the pipeline is busy, older frames are dropped.

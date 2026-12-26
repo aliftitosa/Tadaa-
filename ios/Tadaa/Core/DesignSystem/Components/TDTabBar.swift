@@ -31,7 +31,7 @@ struct TDTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 tabButton(tab)
             }
@@ -58,16 +58,20 @@ struct TDTabBar: View {
                     Text(tab.title)
                         .font(.tdBody(14, weight: .bold))
                         .lineLimit(1)
+                        .fixedSize()                 // never squeezed into "…" or nothing
+                        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
                 }
             }
             .foregroundStyle(isSelected ? Color.tdOnAccent : Color.tdTextMuted)
             .padding(.horizontal, isSelected ? 16 : 0)
-            .frame(minWidth: 52, minHeight: 52)
+            .frame(minWidth: 44, minHeight: 52)
             .frame(maxWidth: isSelected ? nil : .infinity)
             .background(Capsule().fill(isSelected ? Color.tdLilac : Color.clear))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        // The selected pill is sized first; icon-only tabs share what is left.
+        .layoutPriority(isSelected ? 1 : 0)
         .accessibilityLabel(Text(tab.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
