@@ -262,6 +262,8 @@ Urutan kerja:
 3. Model jenis baju dan landmark
 4. Lemari: simpan, tambah jenis baju, padukan dengan look Studio
 
+Baju bawaan dibuat `ml/scripts/garments.py` dari empat pengaturan: jenis, potongan, panjang, dan ukuran. Tiap file USDZ punya blend shape bentuk badan yang sama dengan avatar, ditambah `ukuran_s` dan `ukuran_xl` (M = 0, L = setengah XL).
+
 Notebook ada di `ml/notebooks/avatar/`. Posisi tulang untuk memotong baju diambil dari `bone_poses`, bukan `rest_bone_heads`, karena titik nolnya berbeda dari `vertices`. Topologi `smplx` tidak dipakai karena lisensinya non-komersial.
 
 ## Design token ke SwiftUI

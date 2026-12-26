@@ -141,13 +141,16 @@ Sebagai user, aku mau tahu kondisi kulitku hari ini dan cara merawatnya supaya m
 
 Sebagai user, aku mau memfoto bajuku sendiri dan melihatnya dipakai avatar 3D sebelum berangkat ke acara.
 
-- [ ] Avatar bisa diatur bentuk badannya lewat slider, tanpa scan badan dan tanpa kata yang menilai tubuh
+- [ ] Ukuran avatar mengikuti ukuran badan user, dan bisa dikoreksi lewat slider, tanpa kata yang menilai tubuh
+- [ ] Wajah avatar mirip user, dibuat dari scan wajah di iPhone
+- [ ] Avatar selalu memakai baju dalam dasar
+- [ ] Ada baju bawaan: atasan dan celana dengan beberapa jenis, potongan, panjang, dan ukuran S sampai XL
 - [ ] Foto baju otomatis dipisahkan dari latarnya
 - [ ] Jenis baju dan titik pentingnya dikenali model di iPhone, dan user bisa menggeser titik yang salah
 - [ ] Baju tampil di avatar dan ikut berubah saat bentuk badan diganti
 - [ ] Baju tersimpan di Lemari dan foto tidak pernah keluar dari iPhone
 
-Batasan versi pertama: kaos, kemeja, dan celana saja; kain belum disimulasikan jatuh atau berkibar; bagian belakang butuh foto kedua, kalau tidak ada warnanya diambil dari depan; wajah avatar masih manekin.
+Batasan versi pertama: kaos, kemeja, dan celana saja; kain belum disimulasikan jatuh atau berkibar; bagian belakang butuh foto kedua, kalau tidak ada warnanya diambil dari depan; personalisasi ukuran dan wajah dikerjakan bertahap, jadi versi awal masih memakai wajah manekin.
 
 ## Kebutuhan non-fungsional
 
