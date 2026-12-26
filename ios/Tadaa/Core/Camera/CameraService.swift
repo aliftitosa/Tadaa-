@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import UIKit
 
 /// Front camera as an `AsyncStream` of frames. Plain AVFoundation on purpose (no ARKit, no Vision):
