@@ -4,16 +4,16 @@ import Foundation
 nonisolated struct TadaaMarkPose: Equatable, Sendable {
     /// Whole mark size and opacity.
     var grow: Double = 1
-    /// 0 = every feather folded behind the middle one, 1 = tail fanned open.
+    /// 0 = every feather folded upright, 1 = tail fanned open.
     var openness: Double = 1
-    /// The dot under the middle feather (the peacock's head, and the dot of "!").
+    /// The dot under the tail: the peacock's head.
     var head: Double = 1
     /// Lime sparkles around the tail. The app icon has none.
     var sparkle: Double = 0
 
     /// Matches the app icon.
     static let icon = TadaaMarkPose()
-    /// First frame of the splash: one folded feather, nothing else.
+    /// First frame of the splash: tail folded, nothing else.
     static let folded = TadaaMarkPose(grow: 0, openness: 0, head: 0, sparkle: 0)
     /// Last frame of the splash.
     static let celebrating = TadaaMarkPose(sparkle: 1)

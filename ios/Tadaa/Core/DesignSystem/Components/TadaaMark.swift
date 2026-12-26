@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Tadaa! peacock: five separate feathers and one dot, read together as a peacock and as "!".
+/// The Tadaa! peacock: six separate feathers and one dot, read together as a peacock fanning its tail.
 /// Drawn from the same numbers as the app icon (`docs/brand/icon-any.svg`), in a 1024-point design space.
 struct TadaaMark: View {
     var pose: TadaaMarkPose = .icon
@@ -23,7 +23,7 @@ struct TadaaMark: View {
     // MARK: Drawing
 
     private func drawFeathers(in context: GraphicsContext) {
-        // Outer feathers first, so when folded the middle one sits on top.
+        // Outer feathers first, so when folded the middle pair sits on top.
         for feather in Geometry.feathers.sorted(by: { abs($0.angle) > abs($1.angle) }) {
             var c = context
             c.translateBy(x: Geometry.hub.x, y: Geometry.hub.y)
@@ -35,7 +35,7 @@ struct TadaaMark: View {
             c.fill(shape, with: .linearGradient(Gradient(colors: colors),
                                                 startPoint: CGPoint(x: 0, y: -feather.length),
                                                 endPoint: .zero))
-            c.stroke(shape, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 16, lineJoin: .round))
+            c.stroke(shape, with: .color(Palette.ink), style: StrokeStyle(lineWidth: Geometry.stroke, lineJoin: .round))
 
             let eyeY = -feather.length * 0.74
             c.fill(Self.circle(x: 0, y: eyeY, r: feather.width * 0.27), with: .color(Palette.ink))
@@ -113,20 +113,23 @@ private extension TadaaMark {
 
     enum Geometry {
         static let canvas = 1024.0
-        static let hub = CGPoint(x: 512, y: 720)
-        static let head = CGPoint(x: 512, y: 836)
-        static let headRadius = 50.0
+        static let hub = CGPoint(x: 512, y: 719.4)
+        static let head = CGPoint(x: 512, y: 817.5)
+        static let headRadius = 55.7
+        static let stroke = 17.8
+        /// Left to right: lime, lilac, lime, lilac, lime, lilac.
         static let feathers = [
-            Feather(angle: -68, length: 350, width: 140, gap: 70, isLime: true),
-            Feather(angle: -34, length: 420, width: 160, gap: 70, isLime: false),
-            Feather(angle: 0, length: 470, width: 180, gap: 70, isLime: true),
-            Feather(angle: 34, length: 420, width: 160, gap: 70, isLime: false),
-            Feather(angle: 68, length: 350, width: 140, gap: 70, isLime: true),
+            Feather(angle: -75, length: 356.5, width: 153.8, gap: 60.2, isLime: true),
+            Feather(angle: -45, length: 440.1, width: 169.3, gap: 60.2, isLime: false),
+            Feather(angle: -15, length: 506.9, width: 184.9, gap: 60.2, isLime: true),
+            Feather(angle: 15, length: 506.9, width: 184.9, gap: 60.2, isLime: false),
+            Feather(angle: 45, length: 440.1, width: 169.3, gap: 60.2, isLime: true),
+            Feather(angle: 75, length: 356.5, width: 153.8, gap: 60.2, isLime: false),
         ]
         static let sparkles = [
-            Sparkle(x: 236, y: 250, radius: 70),
-            Sparkle(x: 812, y: 268, radius: 50),
-            Sparkle(x: 870, y: 470, radius: 34),
+            Sparkle(x: 150, y: 210, radius: 62),
+            Sparkle(x: 880, y: 215, radius: 46),
+            Sparkle(x: 948, y: 430, radius: 30),
         ]
     }
 

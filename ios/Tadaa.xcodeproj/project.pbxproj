@@ -259,11 +259,11 @@
 				DEVELOPMENT_TEAM = S63975AHT7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Tadaa-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Tadaa!";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tadaa butuh kamera buat nyobain makeup langsung di wajahmu. Semuanya diproses di iPhone ini.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_FILE = "Tadaa-Info.plist";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -294,11 +294,11 @@
 				DEVELOPMENT_TEAM = S63975AHT7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Tadaa-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Tadaa!";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Tadaa butuh kamera buat nyobain makeup langsung di wajahmu. Semuanya diproses di iPhone ini.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_FILE = "Tadaa-Info.plist";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
