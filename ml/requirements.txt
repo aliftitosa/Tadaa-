@@ -23,3 +23,7 @@ opencv-python
 litert-torch
 roboflow
 python-dotenv
+
+#avatar
+anny==0.6.2
+usd-core==26.11

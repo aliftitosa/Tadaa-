@@ -60,7 +60,7 @@ MVP mencakup tujuh fitur, semuanya untuk makeup dan kulit. Avatar 3D dan fashion
 **Tidak masuk MVP**
 
 - Avatar 3D dari scan badan
-- Lemari: foto baju sendiri yang diubah jadi 3D
+- Lemari 3D: baju sendiri dicoba di avatar (dikerjakan setelah MVP, lihat F8)
 - Coba gaya rambut
 - Akun, login, dan sinkronisasi cloud
 - Belanja produk atau link afiliasi
@@ -136,6 +136,18 @@ Sebagai user, aku mau tahu kondisi kulitku hari ini dan cara merawatnya supaya m
 - [ ] Ringkasan dalam satu kalimat: jumlah jerawat, tingkat (Bersih/Ringan/Sedang/Berat), dan tipe kulit
 - [ ] Rutinitas Pagi/Malam berisi tiga langkah dari Foundation Models, dengan aturan cadangan
 - [ ] Disclaimer “bukan diagnosis medis” selalu terlihat
+
+### F8 — Lemari 3D (setelah MVP)
+
+Sebagai user, aku mau memfoto bajuku sendiri dan melihatnya dipakai avatar 3D sebelum berangkat ke acara.
+
+- [ ] Avatar bisa diatur bentuk badannya lewat slider, tanpa scan badan dan tanpa kata yang menilai tubuh
+- [ ] Foto baju otomatis dipisahkan dari latarnya
+- [ ] Jenis baju dan titik pentingnya dikenali model di iPhone, dan user bisa menggeser titik yang salah
+- [ ] Baju tampil di avatar dan ikut berubah saat bentuk badan diganti
+- [ ] Baju tersimpan di Lemari dan foto tidak pernah keluar dari iPhone
+
+Batasan versi pertama: kaos, kemeja, dan celana saja; kain belum disimulasikan jatuh atau berkibar; bagian belakang butuh foto kedua, kalau tidak ada warnanya diambil dari depan; wajah avatar masih manekin.
 
 ## Kebutuhan non-fungsional
 

@@ -243,6 +243,27 @@ Kartu Story menggabungkan foto simulasi dari Tadaa dengan selfie asli user di ac
 
 App ID disimpan di `Config.xcconfig`, yang masuk `.gitignore`. Repo hanya berisi `Config.example.xcconfig`.
 
+## Lemari 3D (F8, setelah MVP)
+
+Baju dibuat dari template 3D yang diturunkan dari permukaan badan avatar, lalu foto baju ditempel sebagai tekstur. Cara ini dipilih karena ringan, jalan di iPhone, dan baju otomatis mengikuti bentuk badan serta pose.
+
+| Bagian | Pilihan | Alasan |
+| --- | --- | --- |
+| Avatar | Anny (kode Apache 2.0, aset MakeHuman CC0), diekspor sekali dari Python | Bentuk badan diatur parameter; lisensinya bebas |
+| Potong latar foto | Vision, foreground instance mask | Di device, tidak perlu model sendiri |
+| Jenis baju dan landmark | Model sendiri, dilatih di notebook | Menentukan template dan posisi tekstur |
+| Baju 3D | Potongan mesh badan yang digembungkan 1–2 cm | Mewarisi bobot tulang dan perubahan bentuk badan |
+| Tampilan | RealityKit, blend shape dan skeletal pose | Didukung sejak iOS 18 |
+
+Urutan kerja:
+
+1. Avatar dengan slider badan
+2. Satu kaos dari foto asli, landmark ditandai manual
+3. Model jenis baju dan landmark
+4. Lemari: simpan, tambah jenis baju, padukan dengan look Studio
+
+Notebook ada di `ml/notebooks/avatar/`. Posisi tulang untuk memotong baju diambil dari `bone_poses`, bukan `rest_bone_heads`, karena titik nolnya berbeda dari `vertices`. Topologi `smplx` tidak dipakai karena lisensinya non-komersial.
+
 ## Design token ke SwiftUI
 
 Semua warna, font, dan radius diambil dari `Core/DesignSystem`. Hex di dalam view tidak boleh dipakai, supaya perubahan desain cukup diubah di satu tempat.
