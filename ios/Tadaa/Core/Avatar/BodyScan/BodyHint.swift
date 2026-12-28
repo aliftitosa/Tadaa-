@@ -1,0 +1,41 @@
+import Foundation
+
+/// What the user should change before the photo can be taken. Shown and read out loud.
+nonisolated enum BodyHint: Equatable, Sendable {
+    case noPerson
+    case crowded
+    case stepBack
+    case tooClose
+    case comeCloser
+    case faceHidden
+    case armsOut
+    case armsLower
+    case turnSideways
+    case unclear
+
+    var message: String {
+        switch self {
+        case .noPerson: "Berdiri di depan HP"
+        case .crowded: "Sendirian dulu, ya"
+        case .stepBack: "Mundur sampai kakimu kelihatan"
+        case .tooClose: "Mundur selangkah lagi"
+        case .comeCloser: "Maju sedikit"
+        case .faceHidden: "Maju sedikit, lihat ke HP"
+        case .armsOut: "Jauhkan tangan sedikit dari badan"
+        case .armsLower: "Turunkan tangan sedikit"
+        case .turnSideways: "Putar lagi, badan menyamping"
+        case .unclear: "Fotonya kurang jelas, ulang sekali"
+        }
+    }
+
+    /// `nil` when the pose looks like the photos the model learned from.
+    /// Widths come from BodyM: seen from the front 0.35–0.77 of the body height, from the side 0.15–0.28.
+    static func check(_ silhouette: BodySilhouette, facing: BodyFacing?, pose: BodyPose) -> BodyHint? {
+        if silhouette.share < 0.4 { return .comeCloser }
+        if pose.isSide {
+            return silhouette.widthToHeight > 0.32 || facing == .camera ? .turnSideways : nil
+        }
+        if silhouette.widthToHeight < 0.36 { return .armsOut }
+        return silhouette.widthToHeight > 0.72 ? .armsLower : nil       // arms half way down, not a T
+    }
+}

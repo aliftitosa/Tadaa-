@@ -1,13 +1,119 @@
+import AVFoundation
+import CoreGraphics
+import CoreImage
 import CoreVideo
+import Foundation
+import ImageIO
 import simd
 
-/// One camera image plus what ARKit knows about it. Lives in memory only and is never saved.
-/// The pixel buffer is only read, so sending it to the scanner is safe.
-nonisolated struct BodyPhoto: @unchecked Sendable {
-    /// As the sensor delivers it: landscape, while the phone is held upright.
+/// One frame as ARKit delivers it. The buffer is only read, so sending it is safe.
+nonisolated struct BodyCameraFrame: @unchecked Sendable {
     let pixelBuffer: CVPixelBuffer
-    let cameraTransform: simd_float4x4
+    let timestamp: Double
+    let transform: simd_float4x4
     let intrinsics: simd_float3x3
-    /// Height of the floor in ARKit's world, in metres.
-    let floorHeight: Float
+    let eyeDistance: Double?
+    /// Left and right eye in ARKit's world, in metres.
+    let eyes: [SIMD3<Float>]
+    /// Distances measured by the TrueDepth sensor, for the same view as the image. `nil` on phones without one.
+    let depth: AVDepthData?
+
+    /// The sensor image can lie on its side. Gravity tells which way is up, whatever the iPhone model.
+    var orientation: CGImagePropertyOrientation {
+        let sensorRight = transform.columns.0.y
+        let sensorUp = transform.columns.1.y
+        if abs(sensorRight) > abs(sensorUp) { return sensorRight < 0 ? .right : .left }
+        return sensorUp > 0 ? .up : .down
+    }
+}
+
+/// The same frame, turned upright. Lives in memory only and is never saved.
+nonisolated struct BodyPhoto: @unchecked Sendable {
+    let image: CGImage
+    let frame: BodyCameraFrame
+
+    /// From the upright image to the sensor image, both 0...1 from the top left.
+    private func sensorPoint(_ point: CGPoint) -> CGPoint {
+        switch frame.orientation {
+        case .right: CGPoint(x: point.y, y: 1 - point.x)
+        case .left: CGPoint(x: 1 - point.y, y: point.x)
+        case .down: CGPoint(x: 1 - point.x, y: 1 - point.y)
+        default: point
+        }
+    }
+
+    /// Metres along the ground to whatever is visible at each point, measured by the TrueDepth sensor.
+    /// Takes the middle of a small patch, because single readings are noisy at this range.
+    func measuredDistances(at points: [CGPoint]) -> [Double?] {
+        guard let depth = frame.depth else { return points.map { _ in nil } }
+        let map = depth.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
+        CVPixelBufferLockBaseAddress(map, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(map) else { return points.map { _ in nil } }
+        let width = CVPixelBufferGetWidth(map)
+        let height = CVPixelBufferGetHeight(map)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(map)
+
+        return points.map { point in
+            let sensor = sensorPoint(point)
+            let centerX = Int(Double(sensor.x) * Double(width))
+            let centerY = Int(Double(sensor.y) * Double(height))
+            var readings: [Float] = []
+            for y in max(0, centerY - 4)...max(0, min(height - 1, centerY + 4)) {
+                let row = (base + y * bytesPerRow).assumingMemoryBound(to: Float.self)
+                for x in max(0, centerX - 4)...max(0, min(width - 1, centerX + 4)) {
+                    let reading = row[x]
+                    if reading.isFinite, reading > 0.2, reading < 6 { readings.append(reading) }
+                }
+            }
+            guard readings.count >= 20 else { return nil }
+            // Depth runs along the lens; `direction` is scaled so that one unit of depth is its length.
+            let ray = direction(to: point)
+            return Double(readings.sorted()[readings.count / 2]) * hypot(ray.x, ray.z)
+        }
+    }
+
+    #if DEBUG
+    /// How much the lens bends the picture between its middle and its edge. Numbers near zero mean: a straight picture.
+    var lensReport: String {
+        func table(_ data: Data?) -> [Float] {
+            data?.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } ?? []
+        }
+        func text(_ values: [Float]) -> String {
+            guard values.count > 4 else { return "none" }
+            return [0.25, 0.5, 0.75, 1].map { share in
+                values[Int(share * Double(values.count - 1))].formatted(.number.precision(.fractionLength(4)))
+            }.joined(separator: " ")
+        }
+        let lens = frame.depth?.cameraCalibrationData
+        return "bend \(text(table(lens?.lensDistortionLookupTable))) | inverse \(text(table(lens?.inverseLensDistortionLookupTable)))"
+    }
+    #endif
+
+    /// Line of sight through a point of the upright image (0...1 from the top left), with y pointing up.
+    func direction(to point: CGPoint) -> SIMD3<Double> {
+        let sensor = sensorPoint(point)
+        let x = Float(sensor.x) * Float(CVPixelBufferGetWidth(frame.pixelBuffer))
+        let y = Float(sensor.y) * Float(CVPixelBufferGetHeight(frame.pixelBuffer))
+        let lens = frame.intrinsics
+        let ray = SIMD4<Float>(
+            (x - lens.columns.2.x) / lens.columns.0.x,
+            -(y - lens.columns.2.y) / lens.columns.1.y,
+            -1,
+            0
+        )
+        let world = frame.transform * ray
+        return SIMD3(Double(world.x), Double(world.y), Double(world.z))
+    }
+}
+
+/// Turns frames upright, off the main actor.
+actor BodyPhotoMaker {
+
+    private let context = CIContext()
+
+    func photo(from frame: BodyCameraFrame) -> BodyPhoto? {
+        let upright = CIImage(cvPixelBuffer: frame.pixelBuffer).oriented(frame.orientation)
+        return context.createCGImage(upright, from: upright.extent).map { BodyPhoto(image: $0, frame: frame) }
+    }
 }

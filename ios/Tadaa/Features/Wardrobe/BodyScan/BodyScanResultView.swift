@@ -4,8 +4,12 @@ import SwiftUI
 struct BodyScanResultView: View {
 
     let result: BodyScanResult
+    let correctHeight: (Double) -> Void
     let retry: () -> Void
     let use: () -> Void
+
+    /// Only set once the user corrects it.
+    @State private var height: Double?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -20,9 +24,20 @@ struct BodyScanResultView: View {
                 }
             }
 
+            Stepper(value: heightBinding, in: 120...220) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Tinggi \(heightBinding.wrappedValue.formatted(.number.precision(.fractionLength(0)))) cm")
+                        .font(.tdBody(20, weight: .bold))
+                        .foregroundStyle(Color.tdText)
+                    Text("Kurang pas? Betulkan sekali aja, nanti diingat.")
+                        .font(.tdBody(14))
+                        .foregroundStyle(Color.tdTextMuted)
+                }
+            }
+
             ScrollView {
                 VStack(spacing: 12) {
-                    ForEach(BodyMeasure.allCases) { measure in
+                    ForEach(BodyMeasure.allCases.filter { $0 != .height }) { measure in
                         if let size = result.measurements[measure] {
                             HStack {
                                 Text(measure.title)
@@ -38,12 +53,6 @@ struct BodyScanResultView: View {
                 .foregroundStyle(Color.tdText)
             }
 
-            if result.heightSpread > 6 {
-                Text("Tinggi di tiap foto beda cukup jauh. Kalau hasilnya terasa aneh, coba foto ulang.")
-                    .font(.tdBody(14))
-                    .foregroundStyle(Color.tdTextMuted)
-            }
-
             Button("Pakai di avatarku", action: use)
                 .buttonStyle(.tdPrimary)
             Button("Foto ulang", action: retry)
@@ -51,6 +60,15 @@ struct BodyScanResultView: View {
                 .frame(maxWidth: .infinity)
         }
         .padding(16)
+    }
+
+    private var heightBinding: Binding<Double> {
+        Binding {
+            height ?? (result.measurements[.height] ?? 165).rounded()
+        } set: { new in
+            height = new
+            correctHeight(new)
+        }
     }
 }
 

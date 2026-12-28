@@ -9,17 +9,20 @@ nonisolated struct BodySilhouette: Sendable {
     static let width = 224
     static let height = 256
     private static let margin = 8
-    private static let gridHeight = 640
 
     /// Row by row, 0 = background, 255 = body.
     let pixels: [UInt8]
-    /// Top of the head and bottom of the feet in the upright photo, as a share of its width and height.
+    /// How much of the photo's height the body fills, 0...1.
+    let share: Double
+    let widthToHeight: Double
+    /// Top of the head and tip of the feet in the upright photo, 0...1 from the top left.
     let top: CGPoint
     let bottom: CGPoint
 
     /// `aspectRatio` is width / height of the upright photo the mask belongs to.
-    init(mask: CVPixelBuffer, aspectRatio: Double) throws {
-        let rows = Self.gridHeight
+    /// A small `gridHeight` is quicker and good enough to check a pose; photos for the model use 640, like the training data.
+    init(mask: CVPixelBuffer, aspectRatio: Double, gridHeight: Int) throws {
+        let rows = gridHeight
         let columns = Int((Double(rows) * aspectRatio).rounded())
         let body = try Self.largestRegion(in: Self.grid(from: mask, columns: columns, rows: rows), columns: columns, rows: rows)
 
@@ -32,7 +35,13 @@ nonisolated struct BodySilhouette: Sendable {
                 maxColumn = max(maxColumn, column)
             }
         }
-        guard minRow > 0, maxRow < rows - 1 else { throw BodyScanError.cutOff }
+        guard minRow > 0, maxRow < rows - 1 else { throw BodyScanError.hint(.stepBack) }
+
+        // Crop to the body, scale it to a fixed height and centre it.
+        let cropHeight = maxRow - minRow + 1
+        let cropWidth = maxColumn - minColumn + 1
+        share = Double(cropHeight) / Double(rows)
+        widthToHeight = Double(cropWidth) / Double(cropHeight)
 
         func middle(of row: Int) -> Double {
             let hits = (minColumn...maxColumn).filter { body[row * columns + $0] }
@@ -41,9 +50,6 @@ nonisolated struct BodySilhouette: Sendable {
         top = CGPoint(x: middle(of: minRow), y: Double(minRow) / Double(rows))
         bottom = CGPoint(x: middle(of: maxRow), y: Double(maxRow + 1) / Double(rows))
 
-        // Crop to the body, scale it to a fixed height and centre it.
-        let cropHeight = maxRow - minRow + 1
-        let cropWidth = maxColumn - minColumn + 1
         var crop = [Float](repeating: 0, count: cropWidth * cropHeight)
         for row in 0..<cropHeight {
             for column in 0..<cropWidth where body[(row + minRow) * columns + column + minColumn] {
@@ -64,6 +70,15 @@ nonisolated struct BodySilhouette: Sendable {
             }
         }
         pixels = canvas
+    }
+
+    /// `false` when a bite is missing from the torso, which happens when Vision loses part of a dark or moving body.
+    /// Limits sit below 99 % of the BodyM outlines: at its narrowest the torso is 7 % of the height and half its usual width.
+    var isWhole: Bool {
+        let widths = (60..<128).map { row in
+            Double(pixels[row * Self.width..<(row + 1) * Self.width].count { $0 > 127 }) / Double(Self.height - 2 * Self.margin)
+        }.sorted()
+        return widths[0] >= 0.07 && widths[0] >= 0.45 * widths[widths.count / 2]
     }
 
     /// 0...1 values for the model, mirrored when asked.
@@ -93,7 +108,7 @@ nonisolated struct BodySilhouette: Sendable {
     private static func grid(from mask: CVPixelBuffer, columns: Int, rows: Int) throws -> [Bool] {
         CVPixelBufferLockBaseAddress(mask, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(mask) else { throw BodyScanError.noPerson }
+        guard let base = CVPixelBufferGetBaseAddress(mask) else { throw BodyScanError.hint(.noPerson) }
         let bytes = base.assumingMemoryBound(to: UInt8.self)
         let bytesPerRow = CVPixelBufferGetBytesPerRow(mask)
         let maskWidth = CVPixelBufferGetWidth(mask)
@@ -136,8 +151,8 @@ nonisolated struct BodySilhouette: Sendable {
             total += region.count
             if region.count > largest.count { largest = region }
         }
-        guard largest.count > grid.count / 50 else { throw BodyScanError.noPerson }
-        guard Double(largest.count) > 0.8 * Double(total) else { throw BodyScanError.crowded }
+        guard largest.count > grid.count / 50 else { throw BodyScanError.hint(.noPerson) }
+        guard Double(largest.count) > 0.8 * Double(total) else { throw BodyScanError.hint(.crowded) }
 
         var body = [Bool](repeating: false, count: grid.count)
         for index in largest { body[index] = true }

@@ -1,55 +1,67 @@
 import CoreGraphics
-import CoreVideo
-import simd
+import Foundation
 
-/// Works out body height from one photo: ARKit knows where the floor is, the outline shows feet and head.
+/// Body height from one photo of the front: how far the top of the head is above the floor.
 nonisolated enum BodyHeight {
 
-    /// Centimetres.
-    static func estimate(photo: BodyPhoto, silhouette: BodySilhouette, pose: BodyPose) throws -> Double {
-        let camera = SIMD3<Double>(xyz(photo.cameraTransform.columns.3))
-        let floor = Double(photo.floorHeight)
+    /// The top of the head is a little further away than the eyes (metres).
+    private static let eyesToCrown = 0.08
 
-        // Where the line of sight to the feet hits the floor.
-        let toFeet = direction(to: silhouette.bottom, in: photo)
-        guard toFeet.y < -0.001 else { throw BodyScanError.implausibleHeight }
-        let feet = camera + toFeet * ((floor - camera.y) / toFeet.y)
+    /// Centimetres. `eyeDistance` is ARKit's guess, used when the TrueDepth sensor has no answer.
+    static func estimate(photo: BodyPhoto, silhouette: BodySilhouette, eyeDistance: Double) throws -> Double {
+        let eyes = measuredEyeDistance(in: photo, guess: eyeDistance) ?? eyeDistance
+        let head = level(of: photo.direction(to: silhouette.top), at: eyes + eyesToCrown)
 
-        // How high the line of sight to the head is when it reaches the body.
-        let ground = SIMD3<Double>(feet.x - camera.x, 0, feet.z - camera.z)
-        let distance = simd_length(ground)
-        guard distance > 0.5, distance < 10 else { throw BodyScanError.implausibleHeight }
-        let toHead = direction(to: silhouette.top, in: photo)
-        let forward = simd_dot(toHead, ground / distance)
-        guard forward > 0.001 else { throw BodyScanError.implausibleHeight }
-        let head = camera + toHead * ((distance + pose.feetToBody) / forward)
+        // Best first: the floor itself, then the tip of the feet, then feet that are as far away as the eyes.
+        let floor = floorLevel(in: photo, below: silhouette)
+        let feet = photo.measuredDistances(at: [silhouette.bottom])[0]
+            .map { level(of: photo.direction(to: silhouette.bottom), at: $0) }
+        let guess = level(of: photo.direction(to: silhouette.bottom), at: eyes)
+        let ground = floor ?? feet ?? guess
 
-        let height = (head.y - floor) * 100
+        let height = (head - ground) * 100
+        #if DEBUG
+        // Numbers only, and only in the Xcode console.
+        func text(_ metres: Double?) -> String {
+            metres.map { $0.formatted(.number.precision(.fractionLength(3))) } ?? "-"
+        }
+        print("[BodyHeight] eyes: ARKit \(text(eyeDistance)) m, used \(text(eyes)) m | head \(text(head)) m above the phone")
+        print("[BodyHeight] phone above floor: from floor \(text(floor.map { -$0 })) m, from feet \(text(feet.map { -$0 })) m, guess \(text(-guess)) m")
+        print("[BodyHeight] feet at \(silhouette.bottom.y), head at \(silhouette.top.y) | lens: \(photo.lensReport)")
+        print("[BodyHeight] result \(text(height)) cm")
+        #endif
         guard (120...220).contains(height) else { throw BodyScanError.implausibleHeight }
         return height
     }
 
-    /// Line of sight through a point of the upright photo, in ARKit's world.
-    private static func direction(to point: CGPoint, in photo: BodyPhoto) -> SIMD3<Double> {
-        // Upright → sensor: the phone is held upright, the sensor image lies on its side.
-        let sensorWidth = Double(CVPixelBufferGetWidth(photo.pixelBuffer))
-        let sensorHeight = Double(CVPixelBufferGetHeight(photo.pixelBuffer))
-        let x = point.y * sensorWidth
-        let y = (1 - point.x) * sensorHeight
-
-        let lens = photo.intrinsics
-        let ray = SIMD3<Double>(
-            (x - Double(lens.columns.2.x)) / Double(lens.columns.0.x),
-            -(y - Double(lens.columns.2.y)) / Double(lens.columns.1.y),
-            -1
-        )
-        let world = photo.cameraTransform.columns
-        return SIMD3<Double>(xyz(world.0)) * ray.x
-            + SIMD3<Double>(xyz(world.1)) * ray.y
-            + SIMD3<Double>(xyz(world.2)) * ray.z
+    private static func measuredEyeDistance(in photo: BodyPhoto, guess: Double) -> Double? {
+        let eyes = BodyOutliner.eyes(in: photo.image)
+        guard eyes.count == 2 else { return nil }
+        let middle = CGPoint(x: (eyes[0].x + eyes[1].x) / 2, y: (eyes[0].y + eyes[1].y) / 2)
+        guard let measured = photo.measuredDistances(at: [middle])[0], abs(measured / guess - 1) < 0.2 else { return nil }
+        return measured
     }
 
-    private static func xyz(_ column: SIMD4<Float>) -> SIMD3<Float> {
-        SIMD3(column.x, column.y, column.z)
+    /// Height of the floor relative to the phone, from the strip of floor in front of the feet.
+    /// Many readings together are steadier than one, and it does not matter how somebody stands.
+    private static func floorLevel(in photo: BodyPhoto, below silhouette: BodySilhouette) -> Double? {
+        var points: [CGPoint] = []
+        for y in stride(from: Double(silhouette.bottom.y) + 0.005, to: 0.985, by: 0.01) {
+            for x in stride(from: 0.1, through: 0.9, by: 0.1) {
+                points.append(CGPoint(x: x, y: y))
+            }
+        }
+        let levels = zip(points, photo.measuredDistances(at: points))
+            .compactMap { point, distance in distance.map { level(of: photo.direction(to: point), at: $0) } }
+            .filter { $0 < -0.2 }       // closer to the phone's own height is the table it stands on
+            .sorted()
+        guard levels.count >= 12 else { return nil }
+        let spread = levels[levels.count * 3 / 4] - levels[levels.count / 4]
+        return spread < 0.06 ? levels[levels.count / 2] : nil
+    }
+
+    /// How far above the phone a line of sight is after `distance` metres along the ground.
+    private static func level(of direction: SIMD3<Double>, at distance: Double) -> Double {
+        direction.y * distance / hypot(direction.x, direction.z)
     }
 }

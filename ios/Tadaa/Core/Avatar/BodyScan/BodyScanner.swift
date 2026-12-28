@@ -1,49 +1,48 @@
-import CoreImage
 import CoreML
-import CoreVideo
 import Foundation
-import Vision
 
-/// F8 – photos → outlines and height → body measurements. Runs off the main actor, on this iPhone only.
+/// F8 – camera frames → outlines → body measurements. Runs off the main actor, on this iPhone only.
 actor BodyScanner {
 
-    private let context = CIContext()
     private var loadedModel: (model: MLModel, order: [String])?
 
-    /// Cuts the person out of the photo and measures their height.
-    func process(_ photo: BodyPhoto, pose: BodyPose) throws -> BodyView {
-        let upright = CIImage(cvPixelBuffer: photo.pixelBuffer).oriented(.right)
-        guard let image = context.createCGImage(upright, from: upright.extent) else { throw BodyScanError.noPerson }
-
-        let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = .accurate
-        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
-        guard let mask = request.results?.first?.pixelBuffer else { throw BodyScanError.noPerson }
-
-        let silhouette = try BodySilhouette(mask: mask, aspectRatio: Double(image.width) / Double(image.height))
-        let height = try BodyHeight.estimate(photo: photo, silhouette: silhouette, pose: pose)
-        return BodyView(silhouette: silhouette, height: height)
+    /// Quick look at a live photo. `nil` means the pose is good.
+    func check(_ photo: BodyPhoto, pose: BodyPose) throws -> BodyHint? {
+        do {
+            let silhouette = try BodyOutliner.silhouette(in: photo.image, isPreview: true)
+            let facing = pose.isSide ? BodyOutliner.facing(in: photo.image, bodyShare: silhouette.share) : nil
+            return BodyHint.check(silhouette, facing: facing, pose: pose)
+        } catch BodyScanError.hint(let hint) {
+            return hint
+        }
     }
 
-    /// Front + right side and back + left side are two independent guesses; the average is steadier than either.
-    func measure(_ views: [BodyPose: BodyView]) throws -> BodyScanResult {
-        guard let front = views[.front], let right = views[.right], let back = views[.back], let left = views[.left] else {
-            throw BodyScanError.noPerson
-        }
-        let heights = BodyPose.allCases.compactMap { views[$0]?.height }
-        let height = heights.reduce(0, +) / Double(heights.count)
+    /// Precise outline of the photo that is used.
+    func process(_ photo: BodyPhoto, pose: BodyPose) throws -> BodyView {
+        let silhouette = try BodyOutliner.silhouette(in: photo.image, isPreview: false)
+        let facing = pose.isSide ? BodyOutliner.facing(in: photo.image, bodyShare: silhouette.share) : nil
+        if let hint = BodyHint.check(silhouette, facing: facing, pose: pose) { throw BodyScanError.hint(hint) }
+        guard silhouette.isWhole else { throw BodyScanError.hint(.unclear) }
 
-        let first = try predict(
-            front: front.silhouette.modelInput(mirrored: BodyPose.front.isMirrored),
-            side: right.silhouette.modelInput(mirrored: BodyPose.right.isMirrored),
-            height: height
-        )
-        let second = try predict(
-            front: back.silhouette.modelInput(mirrored: BodyPose.back.isMirrored),
-            side: left.silhouette.modelInput(mirrored: BodyPose.left.isMirrored),
-            height: height
-        )
+        // The model knows fronts, and sides that look to the right (BodyM). A flipped back is a front.
+        let isMirrored = switch pose {
+        case .front: false
+        case .back: true
+        // Trust what Vision sees; otherwise assume the user turned left, as asked.
+        case .right: (facing ?? .right) == .left
+        case .left: (facing ?? .left) == .left
+        }
+        return BodyView(silhouette: silhouette, isMirrored: isMirrored)
+    }
+
+    func height(of view: BodyView, in photo: BodyPhoto, eyeDistance: Double) throws -> Double {
+        try BodyHeight.estimate(photo: photo, silhouette: view.silhouette, eyeDistance: eyeDistance)
+    }
+
+    /// The first and the last two photos are two independent guesses; the average is steadier than either.
+    func measure(_ views: [BodyPose: BodyView], height: Double) throws -> BodyScanResult {
+        let first = try predict(front: views[.front], side: views[.right], height: height)
+        let second = try predict(front: views[.back], side: views[.left], height: height)
 
         var measurements: BodyMeasurements = [.height: height]
         for (name, value) in first {
@@ -51,17 +50,16 @@ actor BodyScanner {
             guard let measure = BodyMeasure(rawValue: name), let other = second[name] else { continue }
             measurements[measure] = (value + other) / 2
         }
-        return BodyScanResult(
-            measurements: measurements,
-            heightSpread: (heights.max() ?? height) - (heights.min() ?? height),
-            views: views
-        )
+        return BodyScanResult(measurements: measurements, views: views)
     }
 
-    private func predict(front: [Float], side: [Float], height: Double) throws -> [String: Double] {
+    private func predict(front: BodyView?, side: BodyView?, height: Double) throws -> [String: Double] {
+        guard let front, let side else { throw BodyScanError.hint(.noPerson) }
         let (model, order) = try loadModel()
         let silhouettes = MLShapedArray<Float>(
-            scalars: front + side, shape: [1, 2, BodySilhouette.height, BodySilhouette.width]
+            scalars: front.silhouette.modelInput(mirrored: front.isMirrored)
+                + side.silhouette.modelInput(mirrored: side.isMirrored),
+            shape: [1, 2, BodySilhouette.height, BodySilhouette.width]
         )
         let input = try MLDictionaryFeatureProvider(dictionary: [
             "silhouettes": MLMultiArray(silhouettes),

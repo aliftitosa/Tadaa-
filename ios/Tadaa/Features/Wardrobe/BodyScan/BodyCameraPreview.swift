@@ -1,21 +1,20 @@
 import SwiftUI
 
-/// Live image of the back camera. Drawn as plain images, like the Studio preview, so it does not need
-/// a second RealityKit view next to the avatar (an `ARView` here showed a black screen).
+/// Live camera image, mirrored like a selfie. Drawn as plain images, like the Studio preview, so it does not
+/// need a second RealityKit view next to the avatar (an `ARView` here showed a black screen).
 struct BodyCameraPreview: View {
 
-    let model: BodyScanViewModel
+    let image: CGImage?
 
     var body: some View {
         Color.tdInk
             .overlay {
-                if let image = model.preview {
+                if let image {
                     Image(decorative: image, scale: 1)
                         .resizable()
-                        .scaledToFill()
+                        .scaledToFit()          // never cut off the feet
+                        .scaleEffect(x: -1)
                 }
             }
-            .clipped()
-            .task { await model.runPreview() }
     }
 }
