@@ -4,6 +4,7 @@ import SwiftUI
 struct WardrobeView: View {
 
     @State private var model = WardrobeViewModel()
+    @State private var isScanning = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -19,6 +20,16 @@ struct WardrobeView: View {
             }
 
             AvatarStage(model: model)
+                .overlay(alignment: .bottomTrailing) {
+                    Button("Foto badan", systemImage: "camera.viewfinder") { isScanning = true }
+                        .font(.tdBody(15, weight: .bold))
+                        .foregroundStyle(Color.tdOnAccent)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(Capsule().fill(Color.tdLilac))
+                        .padding(12)
+                        .disabled(model.avatarState != .ready)
+                }
 
             Picker("Cara mengatur avatar", selection: $model.controls) {
                 Text("Bentuk").tag(WardrobeViewModel.Controls.shape)
@@ -36,6 +47,9 @@ struct WardrobeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.tdBackground)
         .task { await model.loadAvatar() }
+        .fullScreenCover(isPresented: $isScanning) {
+            BodyScanView(onFinish: model.use)
+        }
     }
 }
 

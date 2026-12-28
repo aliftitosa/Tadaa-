@@ -94,6 +94,13 @@ final class WardrobeViewModel {
         fitAvatar()
     }
 
+    /// Rebuilds the avatar from a body scan, starting at the base body.
+    func use(_ measurements: BodyMeasurements) {
+        resetShape()
+        targets.merge(measurements) { _, new in new }
+        fitAvatar()
+    }
+
     func setEditing(_ editing: Bool) {
         if editing, !isFitting { targets = sizes }
         isEditing = editing
