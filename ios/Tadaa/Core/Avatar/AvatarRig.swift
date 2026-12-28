@@ -1,7 +1,6 @@
 import Foundation
 import RealityKit
 import simd
-import Foundation
 
 /// Loads the avatar and applies body shapes to it. Add `root` to a `RealityView`.
 final class AvatarRig {
@@ -20,7 +19,7 @@ final class AvatarRig {
             mesh.components.set(BlendShapeWeightsComponent(weightsMapping: mapping))
         }
 
-        let expected = Set(BodyShape().weights.keys)
+        let expected = Set(BodyShape.axes.flatMap { [$0.down, $0.up] })
         let found = Set((mesh.components[BlendShapeWeightsComponent.self]?.weightSet ?? BlendShapeWeightsSet())
             .flatMap(\.weightNames)
             .map(Self.shortName))

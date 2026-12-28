@@ -14,27 +14,3 @@ struct BodyShapeControls: View {
         .disabled(model.avatarState != .ready)
     }
 }
-
-private struct BodySlider: View {
-    let title: LocalizedStringKey
-    let detail: String?
-    @Binding var value: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title)
-                Spacer()
-                if let detail {
-                    Text(detail)
-                        .foregroundStyle(Color.tdAccent)
-                }
-            }
-            .font(.tdBody(15, weight: .semiBold))
-            .foregroundStyle(Color.tdText)
-
-            Slider(value: $value, in: -1...1) { Text(title) }
-                .tint(Color.tdAccent)
-        }
-    }
-}

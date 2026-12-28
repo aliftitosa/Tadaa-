@@ -19,7 +19,17 @@ struct WardrobeView: View {
             }
 
             AvatarStage(model: model)
-            BodyShapeControls(model: model)
+
+            Picker("Cara mengatur avatar", selection: $model.controls) {
+                Text("Bentuk").tag(WardrobeViewModel.Controls.shape)
+                Text("Ukuran").tag(WardrobeViewModel.Controls.measurements)
+            }
+            .pickerStyle(.segmented)
+
+            switch model.controls {
+            case .shape: BodyShapeControls(model: model)
+            case .measurements: BodyMeasureControls(model: model)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
