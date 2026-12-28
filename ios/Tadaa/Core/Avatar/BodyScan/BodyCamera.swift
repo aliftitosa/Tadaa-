@@ -1,20 +1,25 @@
 import ARKit
 
 /// Back camera through ARKit, because height needs to know where the floor is.
-final class BodyCamera {
+final class BodyCamera: NSObject {
 
-    let session = ARSession()
+    private let session = ARSession()
 
     static var isSupported: Bool { ARWorldTrackingConfiguration.isSupported }
 
     func start() {
         let configuration = ARWorldTrackingConfiguration()
         configuration.planeDetection = .horizontal
+        session.delegate = self
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     }
 
     func stop() {
         session.pause()
+    }
+
+    var previewFrame: BodyPreviewFrame? {
+        session.currentFrame.map { BodyPreviewFrame(pixelBuffer: $0.capturedImage, timestamp: $0.timestamp) }
     }
 
     /// The floor if ARKit recognises it, otherwise the lowest flat surface that is big enough to be one.
@@ -39,5 +44,15 @@ final class BodyCamera {
             intrinsics: frame.camera.intrinsics,
             floorHeight: floorHeight
         )
+    }
+}
+
+extension BodyCamera: ARSessionDelegate {
+    nonisolated func session(_ session: ARSession, didFailWithError error: any Error) {
+        print("Body camera failed: \(error)")
+    }
+
+    nonisolated func sessionWasInterrupted(_ session: ARSession) {
+        print("Body camera interrupted: another camera session may be running")
     }
 }

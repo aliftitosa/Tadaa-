@@ -17,7 +17,7 @@ struct BodyScanView: View {
                     dismiss()
                 }
             } else {
-                BodyCameraPreview(session: model.camera.session)
+                BodyCameraPreview(model: model)
                     .ignoresSafeArea()
                 BodyScanPanel(model: model)
                     .padding(16)
@@ -71,6 +71,9 @@ private struct BodyScanPanel: View {
             case .failed:
                 Button("Coba lagi", action: model.start)
                     .buttonStyle(.tdPrimary)
+            case .cameraFailed:
+                Button("Buka ulang kamera", action: model.restartCamera)
+                    .buttonStyle(.tdPrimary)
             case .denied:
                 Button("Buka Pengaturan") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -91,6 +94,7 @@ private struct BodyScanPanel: View {
         case .starting: "Sebentar, ya"
         case .denied: "Butuh izin kamera"
         case .unsupported: "Belum didukung"
+        case .cameraFailed: "Kameranya nggak kebuka"
         case .findingFloor: "Cari lantai dulu"
         case .ready: "Siap difoto"
         case .posing(let pose), .counting(let pose, _): pose.title
@@ -105,6 +109,7 @@ private struct BodyScanPanel: View {
         case .starting: "Kameranya lagi disiapkan."
         case .denied: "Fotonya cuma diproses di iPhone ini dan nggak disimpan."
         case .unsupported: "iPhone ini belum bisa mengukur tinggi badan lewat kamera."
+        case .cameraFailed: "Mungkin masih dipakai app lain. Tutup dulu app itu, lalu coba lagi."
         case .findingFloor: "Arahkan kamera belakang ke lantai, lalu gerakkan HP pelan-pelan."
         case .ready: "Sandarkan HP tegak setinggi pinggang, kamera belakang menghadap kamu. Tekan Mulai, lalu mundur sekitar 3 langkah. Pakai baju yang pas di badan, dan ikuti suaranya."
         case .posing(let pose), .counting(let pose, _): pose.instruction

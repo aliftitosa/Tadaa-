@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -9,6 +10,7 @@ final class BodyScanViewModel {
         case starting
         case denied
         case unsupported
+        case cameraFailed
         case findingFloor
         case ready
         case posing(BodyPose)
@@ -20,8 +22,10 @@ final class BodyScanViewModel {
 
     private(set) var phase: Phase = .starting
     private(set) var result: BodyScanResult?
+    private(set) var preview: CGImage?
 
-    let camera = BodyCamera()
+    private let camera = BodyCamera()
+    private let previewRenderer = BodyPreviewRenderer()
     private let scanner = BodyScanner()
     private let speaker = BodyScanSpeaker()
     private var scan: Task<Void, Never>?
@@ -41,10 +45,34 @@ final class BodyScanViewModel {
         }
         camera.start()
         phase = .findingFloor
+        var waits = 0
         while camera.floorHeight == nil {
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            waits += 1
+            if waits > 20, camera.previewFrame == nil {     // six seconds without a single image
+                phase = .cameraFailed
+                return
+            }
         }
         phase = .ready
+    }
+
+    func restartCamera() {
+        camera.stop()
+        phase = .starting
+        Task { await prepare() }
+    }
+
+    /// Keeps `preview` up to date for as long as the preview is on screen.
+    func runPreview() async {
+        var shown = 0.0
+        while !Task.isCancelled {
+            if let frame = camera.previewFrame, frame.timestamp != shown {
+                shown = frame.timestamp
+                preview = await previewRenderer.render(frame)
+            }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
     }
 
     func start() {
