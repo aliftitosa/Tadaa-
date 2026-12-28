@@ -441,6 +441,18 @@ class Tailor:
         return self._clear(x, W @ body.points, f, 0.0025), f
 
 
+def follow(pattern, faces, count, skin_move):
+    """How cloth moves when the skin under it moves: every vertex goes along with the skin it was cut from.
+    Because shirt, trousers and skin all follow the same movement, layers never pass through each other."""
+    move = pattern["W"] @ skin_move
+    if pattern.get("steps"):
+        move = np.vstack([move, *[move[pattern["loop"]]] * pattern["steps"]])
+    L = smoother(faces, count)
+    for _ in range(3):                          # cloth does not copy small details of the body
+        move = 0.5 * move + 0.5 * (L @ move)
+    return move
+
+
 # ---------------------------------------------------------------- parts laid on top (collar, pockets, ...)
 
 def patch(points_ref, faces, field, lift):
@@ -496,7 +508,12 @@ def collar(faces, x_ref, height):
 
 # ---------------------------------------------------------------- catalogue
 
-def make_top(tailor, kind="tshirt", cut_name="regular", size="M", bodies=None, sleeve=None):
+def moved(pattern, faces, x, moves):
+    """The same garment on every body in `moves` (body name -> movement of the skin)."""
+    return {name: x + follow(pattern, faces, len(x), move) for name, move in (moves or {}).items()}
+
+
+def make_top(tailor, kind="tshirt", cut_name="regular", size="M", bodies=None, sleeve=None, moves=None):
     """Returns parts: list of dict(name, color, faces, points={body name: vertices})."""
     spec, style, step = TOPS[kind], CUTS_TOP[cut_name], SIZES[size]
     if sleeve is None:
@@ -528,10 +545,11 @@ def make_top(tailor, kind="tshirt", cut_name="regular", size="M", bodies=None, s
         t, _ = tailor._arm(x0, tailor.base)
         field = np.where(arm > 0.5, (t - (sleeve - 0.11)) * 0.5, low)
         parts.append(("rib bawah", spec["trim"], *patch(x0, f, field, 0.002)))
-    return [dict(name=n, color=c, faces=fc, points={k: place(v[0]) for k, v in sew.items()}) for n, c, place, fc in parts]
+    points = {k: v[0] for k, v in sew.items()} | moved(pattern, f, sew["dasar"][0], moves)
+    return [dict(name=n, color=c, faces=fc, points={k: place(v) for k, v in points.items()}) for n, c, place, fc in parts]
 
 
-def make_bottom(tailor, kind="jeans", cut_name="regular", length="full", size="M", bodies=None):
+def make_bottom(tailor, kind="jeans", cut_name="regular", length="full", size="M", bodies=None, moves=None):
     spec, style, step = BOTTOMS[kind], CUTS_BOTTOM[cut_name], SIZES[size]
     share = LENGTHS[length]
     pattern = tailor.cut_bottom(share)
@@ -558,7 +576,8 @@ def make_bottom(tailor, kind="jeans", cut_name="regular", length="full", size="M
         outer = np.abs(x0[:, 0]) - np.abs(np.interp(x0[:, 1], *self_axis(body)))
         field = np.minimum.reduce([0.075 - np.abs(x0[:, 1] - y), 0.062 - np.abs(x0[:, 2] - np.interp(x0[:, 1], *self_axis(body, 2))), outer - 0.02])
         parts.append(("saku kargo", spec["trim"], *patch(x0, f, field, 0.012)))
-    return [dict(name=n, color=c, faces=fc, points={k: place(v[0]) for k, v in sew.items()}) for n, c, place, fc in parts]
+    points = {k: v[0] for k, v in sew.items()} | moved(pattern, f, sew["dasar"][0], moves)
+    return [dict(name=n, color=c, faces=fc, points={k: place(v) for k, v in points.items()}) for n, c, place, fc in parts]
 
 
 def self_axis(body, column=0):
@@ -567,29 +586,37 @@ def self_axis(body, column=0):
     return j[:, 1], j[:, column]
 
 
-def make_innerwear(tailor, bodies=None):
+def make_innerwear(tailor, bodies=None, moves=None):
     """Always worn, so the avatar is never undressed."""
     bodies = bodies or {"dasar": tailor.base}
     top = replace(CUTS_TOP["slim"], ease=0.003, hang=0.0, hem=-0.05, sleeve_ease=0.002, sleeve=0.0)
     pt, pb = tailor.cut_top(top, 0.02, neck_drop=0.035), tailor.cut_bottom(0.16)
     bottom = BottomCut(0.003, (0.0, 0.0, 0.0))
+    x_top, f_top = tailor.sew_top(pt, top, tailor.base, over=0.0)
+    x_bottom, f_bottom = tailor.sew_bottom(pb, bottom, tailor.base)
+    tops = {k: tailor.sew_top(pt, top, b, over=0.0)[0] for k, b in bodies.items()} | moved(pt, f_top, x_top, moves)
+    bottoms = {k: tailor.sew_bottom(pb, bottom, b)[0] for k, b in bodies.items()} | moved(pb, f_bottom, x_bottom, moves)
     return [
-        dict(name="atasan dalam", color="#4B4458", faces=pt["f"], points={k: tailor.sew_top(pt, top, b, over=0.0)[0] for k, b in bodies.items()}),
-        dict(name="celana dalam", color="#4B4458", faces=pb["f"], points={k: tailor.sew_bottom(pb, bottom, b)[0] for k, b in bodies.items()}),
+        dict(name="atasan dalam", color="#4B4458", faces=f_top, points=tops),
+        dict(name="celana dalam", color="#4B4458", faces=f_bottom, points=bottoms),
     ]
 
 
 # ---------------------------------------------------------------- export
 
-def export_garment(make, path, tailor, model):
-    """Writes one garment as USDZ. `make(size, bodies)` returns its parts.
-    Blend shapes: the 6 body shapes, plus "ukuran_s" and "ukuran_xl" (M is 0, L is half of XL)."""
+def export_garment(make, path, tailor, model=None, moves=None):
+    """Writes one garment as USDZ. `make(size, bodies, moves)` returns its parts.
+    `moves`: blend shape name -> movement of every skin point, the same ones the avatar file has.
+    Without it the garment gets the 6 body shapes of notebook 03.
+    "ukuran_s" and "ukuran_xl" come on top of that (M is 0, L is half of XL)."""
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdSkel, UsdUtils, Vt
 
-    if tailor.shapes is None:
-        tailor.shapes = {name: build_body(model, **change) for name, change in BODY_SHAPES.items()}
-    parts = make("M", {"dasar": tailor.base, **tailor.shapes})
-    small, large = make("S", None), make("XL", None)
+    if moves is None:
+        if tailor.shapes is None:
+            tailor.shapes = {name: build_body(model, **change) for name, change in BODY_SHAPES.items()}
+        moves = {name: body.points - tailor.base.points for name, body in tailor.shapes.items()}
+    parts = make("M", None, moves)
+    small, large = make("S", None, None), make("XL", None, None)
     vec = lambda a: Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(a, dtype=np.float32))
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -599,7 +626,7 @@ def export_garment(make, path, tailor, model):
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     stage.SetDefaultPrim(UsdSkel.Root.Define(stage, "/Baju").GetPrim())
-    names = [*BODY_SHAPES, "ukuran_s", "ukuran_xl"]
+    names = [*moves, "ukuran_s", "ukuran_xl"]
     still = Vt.Matrix4dArray([Gf.Matrix4d(1.0)])
     skeleton = UsdSkel.Skeleton.Define(stage, "/Baju/Rangka")
     skeleton.CreateJointsAttr(["akar"])
@@ -631,13 +658,16 @@ def export_garment(make, path, tailor, model):
         material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
         UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(material)
 
-        targets = {name: part["points"][name] for name in BODY_SHAPES}
+        targets = {name: part["points"][name] for name in moves}
         targets["ukuran_s"], targets["ukuran_xl"] = small[i]["points"]["dasar"], large[i]["points"]["dasar"]
         paths = []
         for name in names:
             shape = UsdSkel.BlendShape.Define(stage, f"/Baju/Bagian{i}/{name}")
-            shape.CreateOffsetsAttr(vec(targets[name] - x))
-            shape.CreateNormalOffsetsAttr(vec(normals(targets[name], f) - n))
+            offset, turn = targets[name] - x, normals(targets[name], f) - n
+            offset[np.abs(offset) < 0.0001] = 0             # zeros and rounded numbers compress well
+            turn[np.abs(turn) < 0.01] = 0
+            shape.CreateOffsetsAttr(vec(offset.round(4)))
+            shape.CreateNormalOffsetsAttr(vec(turn.round(2)))
             paths.append(shape.GetPath())
         bind = UsdSkel.BindingAPI.Apply(mesh.GetPrim())
         bind.CreateSkeletonRel().SetTargets([skeleton.GetPath()])
