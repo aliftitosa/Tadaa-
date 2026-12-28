@@ -11,4 +11,5 @@ nonisolated enum AppStorageKey {
     static let appearance = "appearance"
     static let bodyShape = "bodyShape"
     static let bodyHeight = "bodyHeight"
+    static let outfit = "outfit"
 }

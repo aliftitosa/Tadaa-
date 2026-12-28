@@ -20,7 +20,7 @@ struct WardrobeView: View {
             }
 
             AvatarStage(model: model)
-                .overlay(alignment: .bottomTrailing) {
+                .overlay(alignment: .topTrailing) {
                     Button("Foto badan", systemImage: "camera.viewfinder") { isScanning = true }
                         .font(.tdBody(15, weight: .bold))
                         .foregroundStyle(Color.tdOnAccent)
@@ -32,12 +32,14 @@ struct WardrobeView: View {
                 }
 
             Picker("Cara mengatur avatar", selection: $model.controls) {
+                Text("Baju").tag(WardrobeViewModel.Controls.outfit)
                 Text("Bentuk").tag(WardrobeViewModel.Controls.shape)
                 Text("Ukuran").tag(WardrobeViewModel.Controls.measurements)
             }
             .pickerStyle(.segmented)
 
             switch model.controls {
+            case .outfit: OutfitControls(model: model)
             case .shape: BodyShapeControls(model: model)
             case .measurements: BodyMeasureControls(model: model)
             }

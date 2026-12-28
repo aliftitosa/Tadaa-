@@ -10,7 +10,7 @@ final class WardrobeViewModel {
     }
 
     enum Controls: CaseIterable {
-        case shape, measurements
+        case outfit, shape, measurements
     }
 
     private(set) var avatarState: AvatarState = .loading
@@ -21,11 +21,20 @@ final class WardrobeViewModel {
             guard shape != oldValue else { return }
             rig.apply(shape)
             measureAvatar()
-            save()
+            Self.save(shape, for: AppStorageKey.bodyShape)
         }
     }
 
-    var controls: Controls = .shape {
+    /// Remembered on this iPhone only, like the shape.
+    var outfit: Outfit {
+        didSet {
+            guard outfit != oldValue else { return }
+            Self.save(outfit, for: AppStorageKey.outfit)
+            Task { await dress() }
+        }
+    }
+
+    var controls: Controls = .outfit {
         didSet { targets = sizes }
     }
 
@@ -45,7 +54,8 @@ final class WardrobeViewModel {
     private var resetCount = 0
 
     init() {
-        shape = Self.savedShape() ?? BodyShape()
+        shape = Self.saved(BodyShape.self, for: AppStorageKey.bodyShape) ?? BodyShape()
+        outfit = Self.saved(Outfit.self, for: AppStorageKey.outfit) ?? Outfit()
     }
 
     var heightLabel: String {
@@ -61,10 +71,22 @@ final class WardrobeViewModel {
             rig.apply(shape)
             measureAvatar()
             targets = sizes
+            await dress()
             avatarState = .ready
         } catch {
             print("Avatar failed to load: \(error)")
             avatarState = .failed
+        }
+    }
+
+    /// A garment that cannot be opened is skipped; the avatar keeps what it wore, or its innerwear.
+    private func dress() async {
+        for garment in [outfit.top, outfit.bottom] {
+            do {
+                try await rig.wear(garment)
+            } catch {
+                print("Garment \(garment.id) failed to load: \(error)")
+            }
         }
     }
 
@@ -141,13 +163,13 @@ final class WardrobeViewModel {
 
     // MARK: Saving
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(shape) else { return }
-        UserDefaults.standard.set(data, forKey: AppStorageKey.bodyShape)
+    private static func save(_ value: some Encodable, for key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 
-    private static func savedShape() -> BodyShape? {
-        guard let data = UserDefaults.standard.data(forKey: AppStorageKey.bodyShape) else { return nil }
-        return try? JSONDecoder().decode(BodyShape.self, from: data)
+    private static func saved<Value: Decodable>(_ type: Value.Type, for key: String) -> Value? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
     }
 }
