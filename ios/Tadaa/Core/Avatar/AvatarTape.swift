@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 /// Measures the avatar without its full mesh: only the skin points a measuring tape would touch.
-/// `avatar_ukuran.json` is written by `ml/notebooks/avatar/10_kirim_ke_iphone.ipynb`.
+/// `avatar_ukuran.json` is written by `ml/notebooks/avatar/13_kirim_postur.ipynb`.
 nonisolated struct AvatarTape: Sendable {
 
     typealias Point = SIMD3<Double>
@@ -15,6 +15,8 @@ nonisolated struct AvatarTape: Sendable {
     private let base: [Point]
     private let down: [[Point]]     // per axis: where each point moves at value -1
     private let up: [[Point]]       // per axis: where each point moves at value 1
+    private let front: [Int]        // points down the front of the body, from hip to head
+    private let back: [Int]
 
     static func load(from bundle: Bundle = .main) throws -> AvatarTape {
         guard let url = bundle.url(forResource: "avatar_ukuran", withExtension: "json") else {
@@ -47,6 +49,11 @@ nonisolated struct AvatarTape: Sendable {
             else { throw AvatarError.missingMeasurements }
             return Rule(measure: measure, kind: kind, points: entry.titik)
         }
+        guard (file.garis.depan + file.garis.belakang).allSatisfy(file.titik.indices.contains),
+              rules.contains(where: { $0.measure == .height })
+        else { throw AvatarError.missingMeasurements }
+        front = file.garis.depan
+        back = file.garis.belakang
     }
 
     func measure(_ shape: BodyShape) -> BodyMeasurements {
@@ -67,6 +74,20 @@ nonisolated struct AvatarTape: Sendable {
         for index in points.indices {
             points[index] += movement[index] * amount
         }
+    }
+
+    /// How far the avatar's front and back are from the outline in the photo, in centimetres.
+    /// Where the person stood does not matter, so the average difference is taken out.
+    func misses(of points: [Point], from outline: BodyOutline, bodyHeight: Double) -> [Double] {
+        guard let tall = rules.first(where: { $0.measure == .height }) else { return [] }
+        let floor = points[tall.points[0]].y
+        let height = max(0.5, points[tall.points[1]].y - floor)
+        func share(_ index: Int) -> Double { (points[index].y - floor) / height }
+
+        let misses = front.map { points[$0].z * 100 - outline.front(at: share($0)) * bodyHeight }
+            + back.map { points[$0].z * 100 - outline.back(at: share($0)) * bodyHeight }
+        let average = misses.reduce(0, +) / Double(max(1, misses.count))
+        return misses.map { $0 - average }
     }
 
     /// Centimetres, in the order of `measures`.
@@ -109,7 +130,13 @@ nonisolated private struct File: Decodable {
         let titik: [Int]
     }
 
+    nonisolated struct Outline: Decodable {
+        let depan: [Int]
+        let belakang: [Int]
+    }
+
     let bentuk: [String]
     let ukuran: [Entry]
+    let garis: Outline
     let titik: [[Double]]
 }

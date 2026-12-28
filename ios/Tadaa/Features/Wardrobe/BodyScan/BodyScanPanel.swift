@@ -17,11 +17,6 @@ struct BodyScanPanel: View {
                 .font(.tdDisplay(34, relativeTo: .title))
                 .foregroundStyle(isGood ? Color.tdOnAccent : Color.tdText)
                 .contentTransition(.opacity)
-            if isSettingUp {
-                Text("Paling pas pakai baju ketat dan celana pendek")
-                    .font(.tdBody(17, weight: .semiBold))
-                    .foregroundStyle(Color.tdTextMuted)
-            }
 
             if let button {
                 Button(button.title, action: button.action)
@@ -39,13 +34,6 @@ struct BodyScanPanel: View {
     private var isGood: Bool {
         switch model.phase {
         case .posing(_, nil), .counting, .processing: true
-        default: false
-        }
-    }
-
-    private var isSettingUp: Bool {
-        switch model.phase {
-        case .starting, .posing(.front, .noPerson), .posing(.front, .stepBack): true
         default: false
         }
     }

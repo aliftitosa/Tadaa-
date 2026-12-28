@@ -17,6 +17,19 @@ nonisolated enum BodyDetail: String, CaseIterable, Codable, Sendable {
     case upperArmLength = "panjang_lengan_atas"
     case lowerArmLength = "panjang_lengan_bawah"
     case torsoLength = "panjang_badan"
+    case belly = "perut"
+    case seat = "bokong"
+    case upperBack = "punggung"
+    case neck = "leher"
+    case lean = "badan"
+
+    /// How somebody stands and carries their body. Only a photo from the side can tell; a measuring tape cannot.
+    var isPosture: Bool {
+        switch self {
+        case .belly, .seat, .upperBack, .neck, .lean: true
+        default: false
+        }
+    }
 }
 
 /// The body of the avatar. Each value runs from -1 to 1; 0 is the base body.
@@ -37,12 +50,15 @@ nonisolated struct BodyShape: Codable, Equatable, Sendable {
         let up: String
     }
 
-    /// One axis per value, in the order of `values`. Names come from notebook 10.
+    /// One axis per value, in the order of `values`. Names come from notebook 13.
     static let axes: [Axis] = [
         Axis(down: "pendek", up: "tinggi"),
         Axis(down: "kurus", up: "berisi"),
         Axis(down: "feminin", up: "maskulin"),
     ] + BodyDetail.allCases.map { Axis(down: "\($0.rawValue)_turun", up: "\($0.rawValue)_naik") }
+
+    /// Positions in `values` that belong to posture.
+    static let postureAxes = Set(BodyDetail.allCases.indices.filter { BodyDetail.allCases[$0].isPosture }.map { $0 + 3 })
 
     var values: [Double] {
         [height, girth, silhouette] + BodyDetail.allCases.map { details[$0] ?? 0 }

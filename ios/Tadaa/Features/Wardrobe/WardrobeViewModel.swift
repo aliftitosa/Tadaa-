@@ -37,6 +37,8 @@ final class WardrobeViewModel {
     private var targets: BodyMeasurements = [:]
 
     private var fitter: AvatarFitter?
+    /// From the latest scan, until the avatar has taken over its posture.
+    private var newOutline: BodyOutline?
     private var isEditing = false
     private var isFitting = false
     private var needsAnotherFit = false
@@ -95,9 +97,10 @@ final class WardrobeViewModel {
     }
 
     /// Rebuilds the avatar from a body scan, starting at the base body.
-    func use(_ measurements: BodyMeasurements) {
+    func use(_ scan: BodyScanResult) {
         resetShape()
-        targets.merge(measurements) { _, new in new }
+        targets.merge(scan.measurements) { _, new in new }
+        newOutline = scan.outline
         fitAvatar()
     }
 
@@ -118,9 +121,10 @@ final class WardrobeViewModel {
         Task {
             repeat {
                 needsAnotherFit = false
-                let (target, start, reset) = (targets, shape, resetCount)
+                let (target, outline, start, reset) = (targets, newOutline, shape, resetCount)
+                newOutline = nil
                 let fitted = await Task.detached(priority: .userInitiated) {
-                    fitter.fit(target, from: start)
+                    fitter.fit(target, outline: outline, from: start)
                 }.value
                 if reset == resetCount { shape = fitted }
             } while needsAnotherFit

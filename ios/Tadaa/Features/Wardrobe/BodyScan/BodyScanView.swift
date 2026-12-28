@@ -4,7 +4,7 @@ import UIKit
 /// F8 – measures the user from four photos, without typing anything and without help from somebody else.
 struct BodyScanView: View {
 
-    let onFinish: (BodyMeasurements) -> Void
+    let onFinish: (BodyScanResult) -> Void
 
     @State private var model = BodyScanViewModel()
     @Environment(\.dismiss) private var dismiss
@@ -13,7 +13,7 @@ struct BodyScanView: View {
         ZStack(alignment: .bottom) {
             if let result = model.result, model.phase == .done {
                 BodyScanResultView(result: result, correctHeight: model.correctHeight, retry: model.begin) {
-                    onFinish(result.measurements)
+                    onFinish(result)
                     dismiss()
                 }
             } else {

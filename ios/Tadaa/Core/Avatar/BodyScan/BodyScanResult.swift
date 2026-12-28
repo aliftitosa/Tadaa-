@@ -10,5 +10,7 @@ nonisolated struct BodyView: Sendable {
 nonisolated struct BodyScanResult: Sendable {
     /// Centimetres; this is what the avatar is fitted to.
     let measurements: BodyMeasurements
+    /// Seen from the side; gives the avatar its posture.
+    let outline: BodyOutline?
     let views: [BodyPose: BodyView]
 }

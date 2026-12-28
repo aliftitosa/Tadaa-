@@ -9,6 +9,9 @@ nonisolated struct BodySilhouette: Sendable {
     static let width = 224
     static let height = 256
     private static let margin = 8
+    /// The rows the body fills, from the top of the head to the feet.
+    static let bodyRows = margin..<height - margin
+    static var bodyHeight: Int { bodyRows.count }
 
     /// Row by row, 0 = background, 255 = body.
     let pixels: [UInt8]

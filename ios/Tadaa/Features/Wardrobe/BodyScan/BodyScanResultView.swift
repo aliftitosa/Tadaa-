@@ -20,7 +20,7 @@ struct BodyScanResultView: View {
 
             HStack(spacing: 8) {
                 ForEach(BodyPose.allCases) { pose in
-                    BodyOutline(pose: pose, view: result.views[pose])
+                    BodyOutlineCard(pose: pose, view: result.views[pose])
                 }
             }
 
@@ -72,7 +72,7 @@ struct BodyScanResultView: View {
     }
 }
 
-private struct BodyOutline: View {
+private struct BodyOutlineCard: View {
     let pose: BodyPose
     let view: BodyView?
 

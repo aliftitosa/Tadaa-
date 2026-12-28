@@ -50,7 +50,11 @@ actor BodyScanner {
             guard let measure = BodyMeasure(rawValue: name), let other = second[name] else { continue }
             measurements[measure] = (value + other) / 2
         }
-        return BodyScanResult(measurements: measurements, views: views)
+        let sides = [views[.right], views[.left]].compactMap { $0 }.map {
+            BodyOutline(silhouette: $0.silhouette, isMirrored: $0.isMirrored)
+        }
+        let outline = sides.count == 2 ? sides[0].averaged(with: sides[1]) : sides.first
+        return BodyScanResult(measurements: measurements, outline: outline, views: views)
     }
 
     private func predict(front: BodyView?, side: BodyView?, height: Double) throws -> [String: Double] {
