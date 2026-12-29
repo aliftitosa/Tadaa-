@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Aku – profile. Saved looks and face scans come later; for now: appearance and a way to replay onboarding.
+/// Aku – profile. Saved outfits come later; for now: appearance and a way to replay onboarding.
 struct ProfileView: View {
 
     @AppStorage(AppStorageKey.appearance) private var appearance = AppearanceMode.system
@@ -33,7 +33,7 @@ struct ProfileView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     TDSticker(text: "segera", angle: -4)
-                    Text("Look tersimpan, hasil scan wajah, dan pengaturan privasimu bakal ada di sini.")
+                    Text("Outfit tersimpan dan pengaturan privasimu bakal ada di sini.")
                         .font(.tdBody(15))
                         .foregroundStyle(Color.tdTextMuted)
                 }

@@ -17,6 +17,8 @@ nonisolated struct BodyCameraFrame: @unchecked Sendable {
     let eyes: [SIMD3<Float>]
     /// Distances measured by the TrueDepth sensor, for the same view as the image. `nil` on phones without one.
     let depth: AVDepthData?
+    /// Only while the face is being scanned.
+    let face: FaceReading?
 
     /// The sensor image can lie on its side. Gravity tells which way is up, whatever the iPhone model.
     var orientation: CGImagePropertyOrientation {
@@ -71,6 +73,38 @@ nonisolated struct BodyPhoto: @unchecked Sendable {
             let ray = direction(to: point)
             return Double(readings.sorted()[readings.count / 2]) * hypot(ray.x, ray.z)
         }
+    }
+
+    /// The whole depth image, turned upright like the photo.
+    func depthPicture() -> DepthPicture? {
+        guard let depth = frame.depth else { return nil }
+        let map = depth.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
+        CVPixelBufferLockBaseAddress(map, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(map) else { return nil }
+        let (across, down) = (CVPixelBufferGetWidth(map), CVPixelBufferGetHeight(map))
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(map)
+        let isTurned = frame.orientation == .right || frame.orientation == .left
+        let (width, height) = isTurned ? (down, across) : (across, down)
+
+        var values = [UInt16](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                let sensor = sensorPoint(CGPoint(
+                    x: (CGFloat(x) + 0.5) / CGFloat(width), y: (CGFloat(y) + 0.5) / CGFloat(height)
+                ))
+                let column = min(across - 1, max(0, Int(sensor.x * CGFloat(across))))
+                let row = min(down - 1, max(0, Int(sensor.y * CGFloat(down))))
+                let metres = (base + row * bytesPerRow).assumingMemoryBound(to: Float.self)[column]
+                if metres.isFinite, metres > 0.1, metres < 6 { values[y * width + x] = UInt16(metres * 10_000) }
+            }
+        }
+        let place = frame.transform.columns.3
+        return DepthPicture(
+            width: width, height: height, values: values,
+            camera: SIMD3(Double(place.x), Double(place.y), Double(place.z)),
+            rays: [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1)].map { direction(to: $0) }
+        )
     }
 
     #if DEBUG

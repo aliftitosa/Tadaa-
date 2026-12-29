@@ -3,7 +3,7 @@ import CoreVideo
 import Vision
 
 /// Apple Vision face landmarks (revision 3, 76 points with pupils). Runs on the Neural Engine/GPU,
-/// no third-party dependency. Only ever used from `StudioPipeline`, one frame at a time.
+/// no third-party dependency. Use it from one place, one frame at a time.
 nonisolated final class VisionFaceTracker: FaceTracking, @unchecked Sendable {
 
     private let request: VNDetectFaceLandmarksRequest = {

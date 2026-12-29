@@ -1,107 +1,82 @@
-# Tadaa — SDD (MVP)
+# Tadaa — SDD
 
-Dec 17, 2026 · @Alif Tito
+Dec 29, 2026 · @Alif Tito · versi 2
 
-Dokumen desain teknis untuk [PRD Tadaa](https://claude.ai/artifact/R2qRaFXYopPuZ2h6yik7aj). Setiap bagian merujuk ID fitur F1–F7 dari PRD.
+Dokumen teknis untuk `docs/PRD.md` versi 2. Desain Studio AR makeup (F3) dihapus dan masih ada di riwayat git.
 
 ## Keputusan teknis utama
 
-Makeup dirender 2D di atas frame kamera, memakai landmark wajah dari Vision dan Core Image. Cara ini dipilih karena hasilnya menyatu dengan cahaya dan tekstur kulit asli, jalan di semua iPhone iOS 26, dan kode yang sama bisa dipakai untuk mode foto cadangan.
-
 | Keputusan | Pilihan | Alasan |
 | --- | --- | --- |
-| Bahasa dan UI | Swift 6, SwiftUI, iOS 26, `@Observable` | Sama dengan project SkinLens; concurrency ketat sejak awal |
-| Landmark wajah | Vision `VNDetectFaceLandmarksRequest` per frame | Jalan di semua device; tidak butuh TrueDepth |
-| Render makeup | Core Image: mask per area wajah + blend mode, ditampilkan lewat `MTKView` | Terlihat nyata karena warna di-blend ke kulit asli, bukan ditempel sebagai lapisan 3D |
-| Mode foto cadangan | `MakeupRenderer` yang sama, input foto diam | Jalur aman kalau gate hari ke-3 gagal |
-| Saran look dan rutinitas | Foundation Models dengan `@Generable` | Di device, gratis, output terstruktur |
-| Cadangan AI | Aturan berbasis warna, intensitas, dan undertone | Device tanpa Apple Intelligence tetap dapat saran |
-| Penyimpanan | SwiftData untuk data, file JPEG di Application Support | Tanpa server, sesuai prinsip privasi |
-| Cek kulit | Pipeline Core ML SkinLens yang sudah diperbaiki | Sudah tanpa hardcode, tinggal dipindahkan |
+| Bahasa dan UI | Swift 5 mode, SwiftUI, iOS 26, `@Observable`, main actor secara default | Setting project saat ini |
+| Tampilan 3D | RealityKit, blend shape | Jalan di device, mendukung USDZ |
+| Kamera scan | ARKit face tracking, kamera depan | Jarak dan bentuk muka terukur; user bisa scan sendirian |
+| Ukuran badan | Core ML dari siluet, lalu fitting ke avatar | Tanpa input user |
+| Badan dan baju dasar | Anny + `ml/scripts/garments.py` | Apache 2.0 / CC0 |
+| Rambut, mata, alis | MakeHuman system assets + `ml/scripts/looks.py` | CC0 |
+| Saran acara | Foundation Models + aturan cadangan | Di device, gratis |
+| Penyimpanan | UserDefaults untuk avatar; SwiftData untuk barang dan outfit | Tanpa server |
 
-ARKit face tracking tidak dipakai di MVP. Opsi itu dipertimbangkan lagi kalau nanti butuh mesh 3D untuk avatar.
+App tidak terikat ke satu sumber badan. Semua file 3D cukup memakai nama blend shape yang sama, jadi sumbernya bisa diganti.
 
 ## Arsitektur
 
-App dibagi tiga lapisan. View di `Features/` hanya berbicara ke layanan di `Core/`, dan hanya `Core/` yang mengimpor framework Apple.
-
 ```
-Fitur (SwiftUI)        Scan wajah F2 · Studio F3 · Tadaa! F4–F5 · Story F6 · Cek kulit F7
-        │  memanggil lewat protokol, di luar main actor
+Features (SwiftUI)   Avatar F2 · Lemari F8–F9 · Beranda F10 · Kulit F7
+        │
         ▼
-Layanan inti (Core)    CameraService · FaceLandmarkService · MakeupRenderer · LookAdvisor (FM atau aturan cadangan)
-                       SkinAnalysisService · StoryCardRenderer · ImageStore + SwiftData · ReminderScheduler
-        │  satu-satunya lapisan yang mengimpor framework
+Core                 AvatarStore ─ AvatarRig, AvatarFitter, BodyScan
+                     Advisor · SkinAnalysis · FaceAnalysis · Camera · DesignSystem
+        │
         ▼
-Framework Apple        AVFoundation · Vision · Core Image · Foundation Models · Core ML · SwiftData · UserNotifications
+Framework Apple      RealityKit · ARKit · Vision · Core ML · Foundation Models · SwiftData
 ```
 
-`LookAdvisor` disorot karena di situlah app memilih antara Foundation Models dan aturan cadangan, tergantung device. Semua layanan disuntikkan lewat `AppEnvironment` di `.environment`, sehingga `#Preview` dan test bisa memakai versi palsu tanpa menyentuh kode produksi.
+`AvatarStore` dibuat sekali di `TadaaApp` dan dibagikan lewat `.environment`. Tab Avatar mengubah orangnya, tab Lemari mengubah bajunya, dan keduanya menampilkan `AvatarRig` yang sama.
 
 ## Struktur folder dan migrasi
 
-Project di `ios/` diganti nama menjadi Tadaa. Setiap fitur PRD punya satu folder di `Features/`, dan semua logika yang tidak bergantung pada UI ada di `Core/`.
-
 ```
-ios/
-├── Tadaa.xcodeproj
-└── Tadaa/
-    ├── App/                 TadaaApp, AppRouter, AppEnvironment
-    ├── Features/
-    │   ├── Onboarding/      F1
-    │   ├── FaceScan/        F2
-    │   ├── Home/
-    │   ├── Studio/          F3
-    │   ├── Reveal/          F4, F5
-    │   ├── Story/           F6
-    │   └── SkinCheck/       F7
-    ├── Core/
-    │   ├── Camera/          CameraService
-    │   ├── Face/            FaceLandmarkService, FaceProfile
-    │   ├── Makeup/          MakeupRenderer, MakeupLook, Palette
-    │   ├── Advisor/         LookAdvisor, SkinRoutineAdvisor (+ versi aturan)
-    │   ├── SkinAnalysis/    dari SkinLens Core/ML
-    │   ├── Story/           StoryCardRenderer, StorySharer
-    │   ├── Persistence/     model SwiftData, ImageStore
-    │   └── DesignSystem/    warna, font, komponen dasar
-    └── Resources/           Assets, MLModels, Palettes.json, Fonts, Localizable.xcstrings
+ios/Tadaa/
+├── App/                 TadaaApp, AppRouter, tab
+├── Features/
+│   ├── Onboarding/      F1
+│   ├── Avatar/          F2, termasuk BodyScan/
+│   ├── Wardrobe/        F8, F9
+│   ├── Home/            F10
+│   ├── SkinCheck/       F7
+│   ├── Profile/
+│   └── Splash/
+├── Core/
+│   ├── Avatar/          AvatarStore, rig, fitting, BodyScan/
+│   ├── FaceAnalysis/    pemisahan rambut, kulit, alis di foto muka
+│   ├── Camera/
+│   ├── SkinAnalysis/
+│   ├── Advisor/
+│   └── DesignSystem/
+└── Resources/           Avatar/, MLModels/, Fonts/, Voice/ (rekaman panduan scan)
 ```
 
-Langkah migrasi di hari ke-1:
+`Reveal/` (F4, F5), `Story/` (F6), dan `Persistence/` dibuat saat fiturnya dikerjakan.
 
-1. Rename target, scheme, dan folder `SkinLens` menjadi `Tadaa`. Bundle ID baru: `com.aliftitosa.tadaa` (usulan, ganti kalau perlu).
-2. Pindahkan `Core/ML/*` SkinLens ke `Core/SkinAnalysis/` tanpa mengubah isinya.
-3. Hapus layar lama SkinLens setelah layar Tadaa penggantinya jalan.
-4. Setiap fitur yang didesain di canvas punya satu `View` dan satu `@Observable` model per folder; model tidak mengimpor SwiftUI kecuali untuk tipe warna.
+## Avatar dari scan (F2)
 
-## Pipeline Studio (F2, F3)
+1. **Muka.** Lima tampilan: depan, ke tiap sisi 25–50° (pipi, hidung) dan ≥ 65° (telinga, leher, bentuk kepala). Tiap tampilan menyimpan foto utuh dan gambar kedalaman TrueDepth. Saat menyamping ARKit bisa kehilangan muka; foto tetap diambil kalau tengokan terakhirnya sudah lewat 45°. Tiap tampilan diambil setelah pas selama sekitar 0,8 detik. Hasilnya 1.220 titik ARKit dan lima foto kepala, hanya di memori. Garis panduannya digambar `ScanGuide`; garis badannya dibuat `ml/scripts/turn_guide.py`.
+2. **Badan.** Empat foto (depan, kanan, belakang, kiri) jadi siluet, lalu `BodySilhouetteMeasurer` menebak ukuran.
+3. **Fitting.** `AvatarFitter` mencari bentuk avatar yang ukurannya sama dan garis sampingnya cocok.
+4. **Warna.** `BodyColors` membaca kulit dan rambut dari foto depan.
+5. **Tempel muka** (notebook 17). Titik ARKit dipetakan ke kepala avatar, dan foto muka dipindah ke tekstur kulit.
 
-Setiap frame kamera melewati empat langkah dan harus selesai dalam 33 ms supaya tetap 30 fps.
+Mengurangi hasil yang meleset, dari yang paling dulu dikerjakan:
 
-1. `CameraService` mengambil frame kamera depan lewat `AVCaptureVideoDataOutput` (format BGRA, 1280×720, sudah dicerminkan).
-2. `FaceLandmarkService` menjalankan `VNDetectFaceLandmarksRequest` dan mengubah titik landmark ke koordinat piksel frame. Hasilnya dihaluskan dengan rata-rata bergerak 3 frame supaya makeup tidak bergetar.
-3. `MakeupRenderer` membuat mask untuk tiap area (bibir dari `outerLips` dikurangi `innerLips`, pipi dari titik pipi, kelopak dari `leftEye`/`rightEye` dan alis), lalu memberi blur tepi supaya transisinya lembut.
-4. Warna tiap layer dicampur ke frame dengan blend mode sesuai finish, lalu ditampilkan di `MTKView` lewat `CIContext` yang dibuat sekali saja.
-
-Blend mode per finish:
-
-| Finish | Blend Core Image | Efek |
-| --- | --- | --- |
-| Matte | `CIMultiplyBlendMode` | Warna menyerap ke kulit, tekstur bibir tetap terlihat |
-| Satin | `CISoftLightBlendMode` + sedikit multiply | Warna lembut dengan sedikit kilau |
-| Glossy | Satin + highlight dari area paling terang di bibir | Kilau mengikuti cahaya asli |
-
-Palet shade disimpan di `Resources/Palettes.json`, bukan di kode:
-
-```json
-{ "id": "lip-bata", "category": "lips", "name": "Bata", "hex": "#A8442F", "finish": "satin", "defaultIntensity": 0.6 }
-```
-
-Undertone (warm, neutral, cool) dihitung saat scan wajah (F2) dari rata-rata warna kulit pipi dan dahi dalam ruang warna Lab, lalu disimpan di `FaceProfile`. Tip di Studio memakai undertone ini.
-
-Mode foto cadangan memakai `MakeupRenderer` yang sama: frame diganti satu foto diam, dan landmark dihitung sekali saja.
+- Ambil beberapa bacaan dan pakai nilai tengahnya. Kalau bacaannya saling bertentangan, minta ulang bagian itu saja.
+- Pakai tinggi yang pernah dikoreksi. Berikutnya, tawarkan tinggi dari app Kesehatan (HealthKit).
+- Gaya rambut dari model sendiri, dengan mask rambut dari `FaceAnalysis` sebagai input.
+- "Kurang mirip?" tetap ada, tapi hanya untuk tinggi, rambut, dan warna.
 
 ## Tadaa! dan Foundation Models (F4)
+
+> Belum disesuaikan: contoh tipe di bawah masih berisi shade makeup. Isinya diganti menjadi daftar barang outfit saat F4 dikerjakan. Pola advisor dan aturan cadangannya tetap.
 
 Saat tombol Tadaa! ditekan, look diringkas menjadi data teks lalu dikirim ke `LookAdvisor`. Advisor mengembalikan satu struktur yang sama, baik dari Foundation Models maupun dari aturan cadangan, sehingga UI tidak perlu tahu sumbernya.
 
@@ -188,6 +163,8 @@ Cek kulit memakai foto dari scan wajah (F2), jadi tidak perlu membuka kamera lag
 
 ## Data model dan penyimpanan (F2, F5, F6, F7)
 
+> Belum disesuaikan untuk F5: `SavedLook` akan menjadi `SavedOutfit` dengan daftar barang, bukan layer makeup.
+
 Semua data disimpan lokal dengan SwiftData. Foto disimpan sebagai file JPEG terpisah; di database hanya tersimpan path relatifnya, supaya database tetap kecil.
 
 ```swift
@@ -243,28 +220,27 @@ Kartu Story menggabungkan foto simulasi dari Tadaa dengan selfie asli user di ac
 
 App ID disimpan di `Config.xcconfig`, yang masuk `.gitignore`. Repo hanya berisi `Config.example.xcconfig`.
 
-## Lemari 3D (F8, setelah MVP)
+## Lemari dan barang dari foto (F8, F9)
 
-Baju dibuat dari template 3D yang diturunkan dari permukaan badan avatar, lalu foto baju ditempel sebagai tekstur. Cara ini dipilih karena ringan, jalan di iPhone, dan baju otomatis mengikuti bentuk badan serta pose.
+Baju bawaan dibuat `ml/scripts/garments.py` dari empat pengaturan: jenis, potongan, panjang, dan ukuran. Tiap file USDZ punya blend shape yang sama dengan avatar, jadi otomatis mengikuti badan dan postur.
 
-| Bagian | Pilihan | Alasan |
+Barang dari foto dibagi dua, karena kain dan benda kaku butuh cara berbeda:
+
+| | Kain: atasan, bawahan | Benda: sepatu, topi, tas, aksesori |
 | --- | --- | --- |
-| Avatar | Anny (kode Apache 2.0, aset MakeHuman CC0), diekspor sekali dari Python | Bentuk badan diatur parameter; lisensinya bebas |
-| Potong latar foto | Vision, foreground instance mask | Di device, tidak perlu model sendiri |
-| Jenis baju dan landmark | Model sendiri, dilatih di notebook | Menentukan template dan posisi tekstur |
-| Baju 3D | Potongan mesh badan yang digembungkan 1–2 cm | Mewarisi bobot tulang dan perubahan bentuk badan |
-| Tampilan | RealityKit, blend shape dan skeletal pose | Didukung sejak iOS 18 |
+| Bentuk | Template yang paling mirip, lalu proporsinya disesuaikan dengan foto | Dibuat dari foto barangnya |
+| Tampilan | Foto asli dipindah ke tekstur, depan dan belakang | Foto asli |
+| Lipatan | Dari foto, ditambah normal map | Tidak perlu |
+| Di device | Vision (latar), model jenis barang dan titik penting | Object Capture, hanya iPhone dengan LiDAR |
+| Jalan lain | Model baju 3D dari satu foto, butuh server | Model image-to-3D, butuh server |
 
-Urutan kerja:
+Urutan: potong latar → kenali jenis → cari titik penting (kerah, ujung lengan, ujung bawah) → pasang ke template → simpan ke Lemari.
 
-1. Avatar dengan slider badan
-2. Satu kaos dari foto asli, landmark ditandai manual
-3. Model jenis baju dan landmark
-4. Lemari: simpan, tambah jenis baju, padukan dengan look Studio
+Posisi tulang untuk memotong baju diambil dari `bone_poses`, bukan `rest_bone_heads`, karena titik nolnya berbeda dari `vertices`. Topologi `smplx` tidak dipakai karena lisensinya non-komersial.
 
-Baju bawaan dibuat `ml/scripts/garments.py` dari empat pengaturan: jenis, potongan, panjang, dan ukuran. Tiap file USDZ punya blend shape bentuk badan yang sama dengan avatar, ditambah `ukuran_s` dan `ukuran_xl` (M = 0, L = setengah XL).
+## Inspirasi (F10)
 
-Notebook ada di `ml/notebooks/avatar/`. Posisi tulang untuk memotong baju diambil dari `bone_poses`, bukan `rest_bone_heads`, karena titik nolnya berbeda dari `vertices`. Topologi `smplx` tidak dipakai karena lisensinya non-komersial.
+Gambar masuk lewat Share Extension atau dipilih dari Foto. App mendeteksi barang di gambar, lalu membandingkan ciri tiap barang (embedding) dengan barang di lemari. Tidak ada scraping dan tidak ada login ke platform lain.
 
 ## Design token ke SwiftUI
 
@@ -307,16 +283,7 @@ Komponen dasar yang dibuat di hari ke-1: `TDPrimaryButton` (lilac, tinggi 56–6
 
 ## Aturan untuk AI coding assistant
 
-Tempel bagian ini ke instruksi project (misalnya `CLAUDE.md` di root repo) supaya setiap sesi vibe coding mengikuti PRD dan SDD yang sama.
-
-1. Sebelum menulis kode, sebut ID fitur PRD yang sedang dikerjakan (F1–F7) dan acceptance criteria-nya. Kerjakan satu fitur per branch.
-2. Ikuti struktur folder di bagian “Struktur folder dan migrasi”. File baru yang tidak cocok ke folder mana pun harus ditanyakan dulu.
-3. Dilarang hardcode hasil AI atau ML. Data contoh hanya boleh ada di `#Preview`, dan tidak boleh ada flag `mockMode` di kode produksi.
-4. Setiap pemanggilan Foundation Models lewat protokol `LookAdvisor` atau `SkinRoutineAdvisor` dan wajib punya versi aturan cadangan.
-5. Inference ML dan render gambar berjalan di luar main actor. View hanya membaca state dari model `@Observable`.
-6. Warna, font, dan radius hanya dari `Core/DesignSystem`. Ukuran dan copy diambil dari [canvas desain](https://claude.ai/artifact/6Pio5hUGYFK6i95kanPctt).
-7. Semua teks UI masuk `Localizable.xcstrings`, dalam bahasa Indonesia santai sesuai canvas.
-8. Foto dan data wajah tidak boleh dikirim ke jaringan. Tambahkan dependency baru hanya setelah ditanyakan.
+Aturannya ada di `CLAUDE.md` di root repo, supaya hanya ada satu versi.
 
 ### Definisi selesai
 

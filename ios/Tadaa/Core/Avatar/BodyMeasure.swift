@@ -36,25 +36,6 @@ nonisolated enum BodyMeasure: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// How far the correction slider goes.
-    var range: ClosedRange<Double> {
-        switch self {
-        case .height: 140...195
-        case .chest: 70...130
-        case .waist: 55...130
-        case .hip: 75...135
-        case .shoulderBreadth: 27...44
-        case .armLength: 40...60
-        case .bicep: 19...42
-        case .forearm: 17...32
-        case .wrist: 12...20
-        case .legLength: 60...95
-        case .thigh: 38...72
-        case .calf: 26...50
-        case .ankle: 17...29
-        }
-    }
-
     /// Lengths that grow along with the body height.
     static let followsHeight: [BodyMeasure] = [.shoulderBreadth, .armLength, .legLength]
 }

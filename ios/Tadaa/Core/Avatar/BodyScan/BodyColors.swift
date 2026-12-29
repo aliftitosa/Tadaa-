@@ -7,6 +7,11 @@ nonisolated struct BodyColors: Sendable {
     let skin: AvatarColor?
     let hair: AvatarColor?
 
+    init(skin: AvatarColor?, hair: AvatarColor?) {
+        self.skin = skin
+        self.hair = hair
+    }
+
     /// `headTop` runs from 0 at the top of the image to 1 at the bottom.
     init(image: CGImage, headTop: Double) {
         let request = VNDetectFaceLandmarksRequest()

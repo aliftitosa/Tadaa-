@@ -3,25 +3,25 @@ import SwiftUI
 /// F8 – picks a top and a bottom from the default wardrobe.
 struct OutfitControls: View {
 
-    @Bindable var model: WardrobeViewModel
+    @Bindable var avatar: AvatarStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ChoiceRow(title: "Atasan") {
+            TDChoiceRow(title: "Atasan") {
                 ForEach(Garment.tops) { garment in
-                    ChoiceChip(title: garment.title, isSelected: garment.id == model.outfit.topID) {
-                        model.outfit.topID = garment.id
+                    TDChoiceChip(title: garment.title, isSelected: garment.id == avatar.outfit.topID) {
+                        avatar.outfit.topID = garment.id
                     }
                 }
             }
-            ChoiceRow(title: "Bawahan") {
+            TDChoiceRow(title: "Bawahan") {
                 ForEach(Garment.bottoms) { garment in
-                    ChoiceChip(title: garment.title, isSelected: garment.id == model.outfit.bottomID) {
-                        model.outfit.bottomID = garment.id
+                    TDChoiceChip(title: garment.title, isSelected: garment.id == avatar.outfit.bottomID) {
+                        avatar.outfit.bottomID = garment.id
                     }
                 }
             }
         }
-        .disabled(model.avatarState != .ready)
+        .disabled(avatar.state != .ready)
     }
 }

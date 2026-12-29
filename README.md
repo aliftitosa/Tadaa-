@@ -1,10 +1,10 @@
 # Tadaa
 
-On-device beauty & fashion rehearsal for iPhone: try a look on your own face before an important occasion, then *tadaa*.
+Scan yourself once, get a 3D avatar that looks like you, and style it with your own clothes for any occasion.
 
 > Solo project, Apple Developer Academy – Challenge 6. Formerly **SkinLens**.
-> The app is being redesigned as Tadaa (realistic AR makeup, skin check, and later 3D outfits from photos of your own clothes).
-> Stage 1 (foundation) is in progress: the app is renamed to Tadaa with the new design system and tab navigation; the skin check below still uses the SkinLens v1 screens.
+> The app is being redesigned as Tadaa (a 3D avatar from a hands-free body scan, and a wardrobe of your own clothes).
+> The avatar, body scan and default wardrobe work; adding your own clothes from photos is next. The features below describe the skin check, which still uses the SkinLens v1 screens.
 > Tadaa is a wellness app, not a medical device. Results are estimates, not a diagnosis.
 
 <!-- Add screenshots here, e.g. docs/media/onboarding.png, docs/media/result.png -->
@@ -55,7 +55,7 @@ PyTorch · Hugging Face Transformers · coremltools
 │   ├── Tadaa.xcodeproj
 │   └── Tadaa/
 │       ├── App/                 TadaaApp, AppRouter, tab shell
-│       ├── Features/            One folder per feature (Onboarding, Home, Studio, SkinCheck, Wardrobe, Profile)
+│       ├── Features/            One folder per feature (Onboarding, Home, Avatar, SkinCheck, Wardrobe, Profile)
 │       ├── Core/
 │       │   ├── DesignSystem/    Color and font tokens, TD* components
 │       │   ├── SkinAnalysis/    Preprocessing, face crop, YOLO decoding, analysis service
@@ -92,7 +92,7 @@ mAP@50-95 0.21. Details in [`ml/README.md`](ml/README.md).
 
 ## Product docs & roadmap
 
-- [`docs/PRD.md`](docs/PRD.md) — product requirements for the Tadaa MVP (features F1–F7, acceptance criteria)
+- [`docs/PRD.md`](docs/PRD.md) — product requirements for Tadaa (features F1–F10, acceptance criteria)
 - [`docs/SDD.md`](docs/SDD.md) — software design: architecture, data model, Foundation Models spec
 - [`docs/PROGRESS.md`](docs/PROGRESS.md) — SkinLens v1 progress log
 

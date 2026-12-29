@@ -4,6 +4,7 @@ import SwiftUI
 struct TadaaApp: App {
 
     @State private var router = AppRouter()
+    @State private var avatar = AvatarStore()
     @AppStorage(AppStorageKey.hasCompletedOnboarding) private var hasCompletedOnboarding = false
     @AppStorage(AppStorageKey.appearance) private var appearance = AppearanceMode.system
     @State private var isShowingSplash = true
@@ -34,6 +35,7 @@ struct TadaaApp: App {
                 }
             }
             .environment(router)
+            .environment(avatar)
             .preferredColorScheme(appearance.colorScheme)
             .tint(Color.tdAccent)
         }

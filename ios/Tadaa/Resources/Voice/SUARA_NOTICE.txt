@@ -1,0 +1,2 @@
+Voice clips generated with Supertonic 3 by Supertone Inc. (model licence: BigScience Open RAIL-M), voice 2 of 10.
+Regenerate them with ml/scripts/voice_guide.py (voice number 1, counting from 0).

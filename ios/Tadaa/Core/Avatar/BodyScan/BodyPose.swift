@@ -18,11 +18,11 @@ nonisolated enum BodyPose: Int, CaseIterable, Identifiable, Sendable {
     /// Short on purpose: shown large, and read out loud for when the user cannot see the screen.
     var instruction: String {
         switch self {
-        case .front: "Tangan sedikit menjauh dari badan"
+        case .front: "Tangannya buka dikit"
         // Side photos in the training data have the arms straight down.
-        case .right: "Putar ke kiri, tangan ke bawah"
-        case .back: "Putar lagi, tangan sedikit menjauh dari badan"
-        case .left: "Putar sekali lagi, tangan ke bawah"
+        case .right: "Putar badan ke kiri, tangannya turunin"
+        case .back: "Putar lagi sampai membelakangi HP, tangannya buka dikit"
+        case .left: "Terakhir, putar sekali lagi, tangannya turunin"
         }
     }
 

@@ -9,6 +9,7 @@ final class AppRouter {
 nonisolated enum AppStorageKey {
     static let hasCompletedOnboarding = "hasCompletedOnboarding"
     static let appearance = "appearance"
+    static let hasAvatar = "hasAvatar"
     static let bodyShape = "bodyShape"
     static let bodyHeight = "bodyHeight"
     static let outfit = "outfit"

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Beranda. Free exploration first; occasion ideas are optional inspiration (PRD principle 1).
+/// Beranda. Will be redesigned around inspiration (F10); for now it leads to the avatar and Lemari.
 struct HomeView: View {
 
     @Environment(AppRouter.self) private var router
+    @Environment(AvatarStore.self) private var avatar
 
     private struct Idea: Identifiable {
         let id: String
@@ -13,8 +14,8 @@ struct HomeView: View {
 
     private let ideas: [Idea] = [
         Idea(id: "cafe", title: "Ngopi cantik", note: "Santai tapi niat"),
-        Idea(id: "kondangan", title: "Kondangan", note: "Glowing, tahan lama"),
-        Idea(id: "konser", title: "Nonton konser", note: "Berani warna"),
+        Idea(id: "kondangan", title: "Kondangan", note: "Rapi, siap difoto"),
+        Idea(id: "konser", title: "Nonton konser", note: "Nyaman buat loncat"),
         Idea(id: "interview", title: "Interview", note: "Rapi, nggak lebay")
     ]
 
@@ -26,12 +27,12 @@ struct HomeView: View {
                     .foregroundStyle(Color.tdTextMuted)
                     .frame(minHeight: 44, alignment: .center)
 
-                Text("Iseng coba look apa hari ini?")
+                Text("Mau pakai apa hari ini?")
                     .font(.tdDisplay(38))
                     .foregroundStyle(Color.tdText)
                     .accessibilityAddTraits(.isHeader)
 
-                studioCard
+                avatarCard
 
                 HStack(alignment: .firstTextBaseline) {
                     Text("Lagi buntu? Ambil ide")
@@ -54,19 +55,19 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
     }
 
-    private var studioCard: some View {
+    private var avatarCard: some View {
         Button {
-            router.selectedTab = .studio
+            router.selectedTab = avatar.isScanned ? .wardrobe : .avatar
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Studio")
+                    Text(avatar.isScanned ? "Lemari" : "Bikin avatarmu")
                         .font(.tdDisplay(34))
-                    Text("Main makeup sebebasnya di wajahmu. Nggak ada yang salah di sini.")
+                    Text(avatar.isScanned ? "Padu padan sebebasnya di avatarmu. Nggak ada yang salah di sini." : "Scan sekali, jadi kamu versi 3D yang bisa pakai baju apa aja.")
                         .font(.tdBody(15))
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    Label("Buka kamera", systemImage: "arrow.right")
+                    Label(avatar.isScanned ? "Buka lemari" : "Mulai scan", systemImage: "arrow.right")
                         .labelStyle(TrailingIconLabelStyle())
                         .font(.tdBody(15, weight: .bold))
                         .foregroundStyle(Color.tdText)
@@ -78,7 +79,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 TDPolaroid(angle: 4) {
-                    TDPhotoPlaceholder(label: "Look terakhirmu")
+                    TDPhotoPlaceholder(label: "Outfit terakhirmu")
                         .frame(width: 104, height: 136)
                 }
             }
@@ -94,10 +95,10 @@ struct HomeView: View {
             HStack(spacing: 12) {
                 ForEach(ideas) { idea in
                     Button {
-                        router.selectedTab = .studio
+                        router.selectedTab = avatar.isScanned ? .wardrobe : .avatar
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            TDPhotoPlaceholder(label: "Foto look")
+                            TDPhotoPlaceholder(label: "Foto outfit")
                                 .frame(width: 140, height: 150)
                                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                                 .padding(.bottom, 4)
@@ -133,5 +134,6 @@ private struct TrailingIconLabelStyle: LabelStyle {
 #Preview {
     HomeView()
         .environment(AppRouter())
+        .environment(AvatarStore())
         .background(Color.tdBackground)
 }

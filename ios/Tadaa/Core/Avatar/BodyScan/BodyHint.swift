@@ -15,16 +15,16 @@ nonisolated enum BodyHint: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .noPerson: "Berdiri di depan HP"
+        case .noPerson: "Berdiri di depan HP, ya"
         case .crowded: "Sendirian dulu, ya"
-        case .stepBack: "Mundur sampai kakimu kelihatan"
+        case .stepBack: "Mundur lagi, kakimu belum kelihatan"
         case .tooClose: "Mundur selangkah lagi"
-        case .comeCloser: "Maju sedikit"
-        case .faceHidden: "Maju sedikit, lihat ke HP"
-        case .armsOut: "Jauhkan tangan sedikit dari badan"
-        case .armsLower: "Turunkan tangan sedikit"
-        case .turnSideways: "Putar lagi, badan menyamping"
-        case .unclear: "Fotonya kurang jelas, ulang sekali"
+        case .comeCloser: "Maju dikit"
+        case .faceHidden: "Maju dikit, lihat ke HP"
+        case .armsOut: "Tangannya buka lagi dikit"
+        case .armsLower: "Tangannya turunin dikit"
+        case .turnSideways: "Putar lagi, badannya nyamping"
+        case .unclear: "Fotonya kurang jelas, ulang sekali, ya"
         }
     }
 

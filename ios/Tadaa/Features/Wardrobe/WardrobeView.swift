@@ -1,62 +1,43 @@
 import SwiftUI
 
-/// F8 – Lemari: your avatar, and later your own clothes on it.
+/// F8 – Lemari: dress the avatar that came out of the scan.
 struct WardrobeView: View {
 
-    @State private var model = WardrobeViewModel()
-    @State private var isScanning = false
+    @Environment(AvatarStore.self) private var avatar
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Lemari")
-                    .font(.tdDisplay(36))
-                    .foregroundStyle(Color.tdText)
-                Spacer()
-                Button("Ulang", systemImage: "arrow.uturn.backward", action: model.resetShape)
-                    .font(.tdBody(15, weight: .semiBold))
-                    .foregroundStyle(Color.tdTextMuted)
-                    .disabled(model.shape == BodyShape())
-            }
+            Text("Lemari")
+                .font(.tdDisplay(36))
+                .foregroundStyle(Color.tdText)
+                .accessibilityAddTraits(.isHeader)
 
-            AvatarStage(model: model)
-                .overlay(alignment: .topTrailing) {
-                    Button("Foto badan", systemImage: "camera.viewfinder") { isScanning = true }
-                        .font(.tdBody(15, weight: .bold))
-                        .foregroundStyle(Color.tdOnAccent)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(Capsule().fill(Color.tdLilac))
-                        .padding(12)
-                        .disabled(model.avatarState != .ready)
+            if avatar.isScanned {
+                AvatarStage(avatar: avatar)
+                OutfitControls(avatar: avatar)
+            } else {
+                VStack(spacing: 16) {
+                    Text("Bikin avatarmu dulu, baru kita dandanin.")
+                        .font(.tdDisplay(30))
+                        .foregroundStyle(Color.tdText)
+                        .multilineTextAlignment(.center)
+                    Button("Ke Avatar") { router.selectedTab = .avatar }
+                        .buttonStyle(.tdPrimary)
                 }
-
-            Picker("Cara mengatur avatar", selection: $model.controls) {
-                Text("Baju").tag(WardrobeViewModel.Controls.outfit)
-                Text("Muka").tag(WardrobeViewModel.Controls.appearance)
-                Text("Bentuk").tag(WardrobeViewModel.Controls.shape)
-                Text("Ukuran").tag(WardrobeViewModel.Controls.measurements)
-            }
-            .pickerStyle(.segmented)
-
-            switch model.controls {
-            case .outfit: OutfitControls(model: model)
-            case .appearance: AppearanceControls(model: model)
-            case .shape: BodyShapeControls(model: model)
-            case .measurements: BodyMeasureControls(model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.tdBackground)
-        .task { await model.loadAvatar() }
-        .fullScreenCover(isPresented: $isScanning) {
-            BodyScanView(onFinish: model.use)
-        }
+        .task { await avatar.load() }
     }
 }
 
 #Preview {
     WardrobeView()
+        .environment(AvatarStore())
+        .environment(AppRouter())
 }

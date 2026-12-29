@@ -14,4 +14,5 @@ nonisolated struct BodyScanResult: Sendable {
     let outline: BodyOutline?
     let views: [BodyPose: BodyView]
     let colors: BodyColors?
+    let face: FaceScan
 }

@@ -39,12 +39,17 @@ actor BodyScanner {
         try BodyHeight.estimate(photo: photo, silhouette: view.silhouette, eyeDistance: eyeDistance)
     }
 
-    func colors(of view: BodyView, in photo: BodyPhoto) -> BodyColors {
-        BodyColors(image: photo.image, headTop: Double(view.silhouette.top.y))
+    /// Skin from the close look at the face, hair from the photo that shows the whole head.
+    func colors(of view: BodyView, in photo: BodyPhoto, face: FaceScan) -> BodyColors {
+        let body = BodyColors(image: photo.image, headTop: Double(view.silhouette.top.y))
+        let close = face.shots[.front].map { BodyColors(image: $0.image, headTop: 0) }
+        return BodyColors(skin: close?.skin ?? body.skin, hair: body.hair)
     }
 
     /// The first and the last two photos are two independent guesses; the average is steadier than either.
-    func measure(_ views: [BodyPose: BodyView], height: Double, colors: BodyColors?) throws -> BodyScanResult {
+    func measure(
+        _ views: [BodyPose: BodyView], height: Double, colors: BodyColors?, face: FaceScan
+    ) throws -> BodyScanResult {
         let first = try predict(front: views[.front], side: views[.right], height: height)
         let second = try predict(front: views[.back], side: views[.left], height: height)
 
@@ -58,7 +63,7 @@ actor BodyScanner {
             BodyOutline(silhouette: $0.silhouette, isMirrored: $0.isMirrored)
         }
         let outline = sides.count == 2 ? sides[0].averaged(with: sides[1]) : sides.first
-        return BodyScanResult(measurements: measurements, outline: outline, views: views, colors: colors)
+        return BodyScanResult(measurements: measurements, outline: outline, views: views, colors: colors, face: face)
     }
 
     private func predict(front: BodyView?, side: BodyView?, height: Double) throws -> [String: Double] {

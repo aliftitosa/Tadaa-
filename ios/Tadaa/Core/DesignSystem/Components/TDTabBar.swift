@@ -1,12 +1,12 @@
 import SwiftUI
 
 enum AppTab: CaseIterable, Hashable {
-    case home, studio, skin, wardrobe, me
+    case home, avatar, skin, wardrobe, me
 
     var title: LocalizedStringKey {
         switch self {
         case .home: "Beranda"
-        case .studio: "Studio"
+        case .avatar: "Avatar"
         case .skin: "Kulit"
         case .wardrobe: "Lemari"
         case .me: "Aku"
@@ -16,7 +16,7 @@ enum AppTab: CaseIterable, Hashable {
     var systemImage: String {
         switch self {
         case .home: "house"
-        case .studio: "camera"
+        case .avatar: "figure.stand"
         case .skin: "drop"
         case .wardrobe: "tshirt"
         case .me: "person"

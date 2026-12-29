@@ -10,7 +10,7 @@ struct MainTabView: View {
         Group {
             switch router.selectedTab {
             case .home: HomeView()
-            case .studio: StudioView()
+            case .avatar: AvatarView()
             case .skin: SkinCheckFlowView()
             case .wardrobe: WardrobeView()
             case .me: ProfileView()
@@ -28,4 +28,5 @@ struct MainTabView: View {
 #Preview {
     MainTabView()
         .environment(AppRouter())
+        .environment(AvatarStore())
 }
