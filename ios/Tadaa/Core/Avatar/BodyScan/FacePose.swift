@@ -2,9 +2,10 @@ import CoreGraphics
 import Foundation
 
 /// The looks at the head, in the order they are taken. To each side twice: a little, for the cheeks and the nose,
-/// and nearly a quarter turn, for the ears, the neck and the shape of the head.
+/// and nearly a quarter turn, for the ears, the neck and the shape of the head. Then up for what is under the chin,
+/// and down for the top of the head.
 nonisolated enum FacePose: Int, CaseIterable, Identifiable, Sendable {
-    case front, left, leftFar, right, rightFar
+    case front, left, leftFar, right, rightFar, up, down
 
     var id: Int { rawValue }
 
@@ -16,11 +17,16 @@ nonisolated enum FacePose: Int, CaseIterable, Identifiable, Sendable {
         case .leftFar: "Terus nengok lagi, sampai mukamu nyamping"
         case .right: "Sip, gantian tengok kanan"
         case .rightFar: "Terus lagi, sampai mukamu nyamping"
+        case .up: "Balik lihat depan, terus dongak pelan-pelan"
+        case .down: "Terakhir, nunduk sampai ubun-ubunmu kelihatan"
         }
     }
 
-    /// The user cannot see the screen any more, and ARKit may lose the face.
     var isFar: Bool { self == .leftFar || self == .rightFar }
+    var isNod: Bool { self == .up || self == .down }
+
+    /// The user cannot see the screen any more, and ARKit may lose the face.
+    var isBlind: Bool { isFar || isNod }
 
     /// The look before this one is on the same side, so the guide starts there.
     var guideStart: Double {
@@ -39,6 +45,16 @@ nonisolated enum FacePose: Int, CaseIterable, Identifiable, Sendable {
         case .leftFar: 80
         case .right: -35
         case .rightFar: -80
+        case .up, .down: 0
+        }
+    }
+
+    /// The same for looking up (positive) and down.
+    var nod: Double {
+        switch self {
+        case .up: 32
+        case .down: -45
+        default: 0
         }
     }
 }
@@ -67,7 +83,8 @@ nonisolated enum FaceHint: Equatable, Sendable {
     static func check(_ reading: FaceReading?, box: CGRect?, pose: FacePose, side: Double?) -> FaceHint? {
         guard let reading, let box else { return .noFace }
         // The dotted head is 0.46 of the image high; ARKit's face stops at the forehead, so it is smaller.
-        if box.height < 0.26 { return .tooFar }
+        // Nodding makes it look shorter.
+        if box.height < (pose.isNod ? 0.16 : 0.26) { return .tooFar }
         if box.height > 0.48 { return .tooClose }
 
         guard pose != .front else {
@@ -75,11 +92,17 @@ nonisolated enum FaceHint: Equatable, Sendable {
             if abs(reading.turn) > 10 || reading.offAxis > 25 { return .lookStraight }
             return reading.isCalm ? nil : .relax
         }
+        if pose.isNod {
+            if abs(box.midX - 0.5) > 0.22 || abs(box.midY - 0.5) > 0.25 { return .offCentre }
+            if abs(reading.turn) > 25 { return .lookStraight }
+            let nodded = pose == .up ? reading.nod : -reading.nod
+            return nodded < (pose == .up ? 20 : 28) ? .turnMore : nil
+        }
         let room = pose.isFar ? 0.3 : 0.22
         if abs(box.midX - 0.5) > room || abs(box.midY - 0.5) > 0.18 { return .offCentre }
         if let side, abs(reading.turn) > 15, (reading.turn > 0) != (side > 0) { return .otherWay }
         let turned = abs(reading.turn)
-        if pose.isFar { return turned < 65 ? .turnMore : nil }
+        if pose.isFar { return turned < 60 ? .turnMore : nil }
         if turned < 25 { return .turnMore }
         return turned > 50 ? .turnLess : nil
     }

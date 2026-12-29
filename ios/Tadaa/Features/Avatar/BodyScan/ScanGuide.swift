@@ -81,14 +81,14 @@ private struct FaceGuide: View {
     var body: some View {
         Rehearsal(isMoving: pose != .front && !isGood) { share in
             Canvas { context, size in
-                draw(in: &context, size: size, turn: (pose.guideStart + (pose.turn - pose.guideStart) * share) * .pi / 180)
+                draw(in: &context, size: size, nod: pose.nod * share * .pi / 180, turn: (pose.guideStart + (pose.turn - pose.guideStart) * share) * .pi / 180)
             }
         }
         .id(pose)
         .accessibilityHidden(true)
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, turn: Double) {
+    private func draw(in context: inout GraphicsContext, size: CGSize, nod: Double, turn: Double) {
         let middle = CGPoint(x: size.width / 2, y: size.height / 2)
         let radiusY = size.height * 0.23            // the check in `FaceHint` expects this size
         let radiusX = radiusY * 0.74
@@ -106,7 +106,8 @@ private struct FaceGuide: View {
         // A point on the head, in radians: `side` to the user's left, `up` to the top.
         func place(side: Double, up: Double, out: Double = 1) -> CGPoint {
             let sideways: Double = out * cos(up) * sin(side + turn)
-            let upwards: Double = sin(up)
+            let forwards: Double = out * cos(up) * cos(side + turn)
+            let upwards: Double = sin(up) * cos(nod) + forwards * sin(nod)
             return CGPoint(x: middle.x + Dots.userLeft * radiusX * CGFloat(sideways), y: middle.y - radiusY * CGFloat(upwards))
         }
         func line(_ points: [CGPoint]) -> Path { Path { $0.addLines(points) } }
@@ -142,7 +143,23 @@ private struct FaceGuide: View {
             context.stroke(shape, with: .color(color.opacity(0.75)), style: Dots.style(3))
         }
 
-        if pose != .front, !isGood {
+        if pose.isNod, !isGood {
+            // An arrow next to the head, up or down.
+            let way: CGFloat = pose == .up ? -1 : 1
+            let x = middle.x + outerX * 1.25
+            let tip = CGPoint(x: x, y: middle.y + way * radiusY * 0.45)
+            let arrow = Path { path in
+                path.move(to: CGPoint(x: x, y: middle.y - way * radiusY * 0.45))
+                path.addLine(to: tip)
+            }
+            context.stroke(arrow, with: .color(color), style: Dots.style(6))
+            context.stroke(
+                Dots.arrowHead(at: tip, direction: Double(way) * .pi / 2, size: 20),
+                with: .color(color), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)
+            )
+        }
+
+        if pose.turn != 0, !isGood {
             // An arrow under the chin, in the direction of the turn.
             let way = pose.turn > 0 ? Dots.userLeft : -Dots.userLeft
             let from = CGPoint(x: middle.x - way * radiusX * 0.5, y: middle.y + radiusY * 1.16)

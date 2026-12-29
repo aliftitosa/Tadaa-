@@ -41,9 +41,10 @@ Sebuah kriteria baru dicentang setelah dicek di iPhone asli.
 Sebagai user, aku cukup scan, lalu melihat diriku dalam bentuk 3D.
 
 - [ ] Scan bisa dilakukan sendirian dengan kamera depan
-- [ ] Scan bertahap: muka (depan, lalu ke tiap sisi dua kali: menengok sedikit dan hampir menyamping), lalu badan (depan, samping, belakang, samping)
+- [ ] Scan bertahap: muka (depan, lalu ke tiap sisi dua kali: menengok sedikit dan hampir menyamping, lalu dongak dan nunduk), lalu badan (depan, samping, belakang, samping)
 - [ ] Setiap langkah dipandu tiga cara sekaligus: garis titik-titik yang memeragakan gerakannya, teks, dan suara
 - [ ] Ukuran dan postur avatar mengikuti hasil scan
+- [ ] Muka bisa di-scan ulang tanpa mengulang badan
 - [ ] Foto diambil otomatis begitu posisinya pas, tanpa menekan tombol
 - [ ] Warna kulit dan rambut diambil dari foto
 - [ ] Gaya rambut dikenali otomatis

@@ -61,7 +61,7 @@ ios/Tadaa/
 
 ## Avatar dari scan (F2)
 
-1. **Muka.** Lima tampilan: depan, ke tiap sisi 25–50° (pipi, hidung) dan ≥ 65° (telinga, leher, bentuk kepala). Tiap tampilan menyimpan foto utuh dan gambar kedalaman TrueDepth. Saat menyamping ARKit bisa kehilangan muka; foto tetap diambil kalau tengokan terakhirnya sudah lewat 45°. Tiap tampilan diambil setelah pas selama sekitar 0,8 detik. Hasilnya 1.220 titik ARKit dan lima foto kepala, hanya di memori. Garis panduannya digambar `ScanGuide`; garis badannya dibuat `ml/scripts/turn_guide.py`.
+1. **Muka.** Tujuh tampilan: depan, ke tiap sisi 25–50° (pipi, hidung) dan sejauh mungkin di atas 60° (telinga, leher, bentuk kepala), dongak (bawah dagu), nunduk (ubun-ubun). Belakang kepala diambil dari foto badan tahap belakang. Tiap tampilan menyimpan foto utuh dan gambar kedalaman TrueDepth. Saat menyamping ARKit bisa kehilangan muka; foto tetap diambil kalau tengokan terakhirnya sudah lewat 45°. Tiap tampilan diambil setelah pas selama sekitar 0,8 detik. Hasilnya 1.220 titik ARKit dan foto-foto kepala, hanya di memori. Garis panduannya digambar `ScanGuide`; garis badannya dibuat `ml/scripts/turn_guide.py`.
 2. **Badan.** Empat foto (depan, kanan, belakang, kiri) jadi siluet, lalu `BodySilhouetteMeasurer` menebak ukuran.
 3. **Fitting.** `AvatarFitter` mencari bentuk avatar yang ukurannya sama dan garis sampingnya cocok.
 4. **Warna.** `BodyColors` membaca kulit dan rambut dari foto depan.

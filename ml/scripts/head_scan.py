@@ -13,10 +13,14 @@ import numpy as np
 import scipy.sparse as sp
 from PIL import Image
 from scipy.ndimage import binary_erosion, gaussian_filter, map_coordinates, median_filter
+from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 NEAR, FAR = 0.15, 0.75                  # metres; the user is in between, the wall is not
-NECK = -0.075                           # below this height the neck turns less than the head
+JAW, SHOULDER = -0.045, -0.125          # in between, the neck twists: at the jaw it moves with the head, below it stays
+NECK = -0.070                           # below this height only skin is used, no shirt
+COLLAR = -0.128                         # and here the avatar takes over
+NAPE = -0.045                           # where the hair ends at the back
 
 
 @dataclass
@@ -28,26 +32,51 @@ class View:
     normals: np.ndarray
     solid: np.ndarray                   # pixels that show the user, without the frayed edges
     lens: np.ndarray                    # where the camera was
+    skin: np.ndarray                    # pixels with the colour of skin
     _to_picture: np.ndarray
     turn: np.ndarray = field(default_factory=lambda: np.eye(3))     # small correction found by `line_up`
     shift: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    photo_turn: np.ndarray = field(default_factory=lambda: np.eye(3))   # and for the photo, taken a blink later
+    photo_shift: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    body_turn: np.ndarray = field(default_factory=lambda: np.eye(3))    # the same for the shoulders, which stay behind
+    body_shift: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    world: tuple | None = None                                          # head space -> world
+    alike: float = np.nan               # how well the photo matches the others, 1 is the same
+    is_lost: bool = False               # ARKit had lost the face: where the head is, is an old guess
 
-    def cloud(self, step: int = 2):
+    def cloud(self, step: int = 2, body: bool = False):
         use = self.solid[::step, ::step]
-        return (self.points[::step, ::step][use] @ self.turn.T + self.shift, self.normals[::step, ::step][use] @ self.turn.T)
+        turn, shift = (self.body_turn, self.body_shift) if body else (self.turn, self.shift)
+        return self.points[::step, ::step][use] @ turn.T + shift, self.normals[::step, ::step][use] @ turn.T
 
-    def look_up(self, points: np.ndarray):
-        """Where points of head space are in this photo: across and down (0...1) and how far away."""
-        at = ((points - self.shift) @ self.turn - self.lens) @ self._to_picture.T
+    def look_up(self, points: np.ndarray, photo: bool = False):
+        """Where points of head space are in the depth image or the photo: across and down (0...1) and how far away."""
+        at = (self.untwist(points, photo=photo)[0] - self.lens) @ self._to_picture.T
         far = np.where(np.abs(at[:, 2]) < 1e-6, 1e-6, at[:, 2])
         return at[:, 0] / far, at[:, 1] / far, at[:, 2]
 
-    def lens_place(self):
-        return self.turn @ self.lens + self.shift
+    def untwist(self, points: np.ndarray, directions: np.ndarray | None = None, photo: bool = False):
+        """From the finished head back to how it stood in this look. The neck is twisted a bit more with every step down."""
+        level = np.round(np.clip((JAW - points[:, 1]) / (JAW - SHOULDER), 0, 1) * 24).astype(int)
+        moved = np.empty_like(points)
+        turned = None if directions is None else np.empty_like(directions)
+        pivot = np.array([0, -0.08, -0.04])
+        head_turn, head_shift = (self.photo_turn, self.photo_shift) if photo else (self.turn, self.shift)
+        full = _axis(self.body_turn @ head_turn.T)
+        start, end = head_turn.T @ (pivot - head_shift), self.body_turn.T @ (pivot - self.body_shift)
+        for number in np.unique(level):
+            part = number / 24
+            part = part * part * (3 - 2 * part)
+            turn = _turn(full * part) @ head_turn
+            here = level == number
+            moved[here] = (points[here] - pivot) @ turn + start * (1 - part) + end * part
+            if directions is not None:
+                turned[here] = directions[here] @ turn
+        return moved, turned
 
 
 def read_views(data: dict) -> list[View]:
-    order = ["front", "left", "right", "leftFar", "rightFar"]
+    order = ["front", "left", "right", "leftFar", "rightFar", "up", "down"]
     return [_read(name, data["shots"][name]) for name in order if name in data["shots"] and data["shots"][name]["depth"]]
 
 
@@ -66,6 +95,8 @@ def _read(name: str, shot: dict) -> View:
     normals /= np.maximum(np.linalg.norm(normals, axis=-1, keepdims=True), 1e-9)
 
     inside = (depth > NEAR) & (depth < FAR)
+    picture = (np.asarray(photo.resize((width, height), Image.BILINEAR)).astype(np.float32) / 255) ** 2.2
+    skin = (picture[..., 0] > 1.7 * picture[..., 2]) & (picture[..., 0] > 0.02)
     edge = np.zeros_like(inside)
     for axis in (0, 1):
         for step in (-2, 2):
@@ -73,7 +104,8 @@ def _read(name: str, shot: dict) -> View:
     basis = np.stack([right - corner, below - corner, corner], 1)
     return View(
         name=name, image=(np.asarray(photo).astype(np.float32) / 255) ** 2.2, depth=depth, points=points, normals=normals,
-        solid=inside & ~edge, lens=(np.array(shot["camera"]) - head[:3, 3]) @ head[:3, :3],
+        solid=inside & ~edge, skin=binary_erosion(skin, iterations=4), world=(head[:3, :3], head[:3, 3]),
+        is_lost=not shot["imagePoints"], lens=(np.array(shot["camera"]) - head[:3, 3]) @ head[:3, :3],
         _to_picture=np.linalg.inv(basis) @ head[:3, :3],
     )
 
@@ -96,40 +128,192 @@ def _calm(raw: np.ndarray) -> np.ndarray:
 
 # ---------------------------------------------------------------- lining up
 
-def line_up(views: list[View], rounds: int = 25) -> list[tuple[str, float, float, float]]:
+def line_up(views: list[View], rounds: int = 25) -> list[tuple]:
     """ARKit's idea of where the head is gets worse when it is turned away. Each look is therefore moved until its surface
-    lies on the looks before it (ICP). Returns per look: name, degrees turned, millimetres moved, millimetres left over."""
+    lies on the looks before it (ICP) and the photos show the same thing in the same spot. Returns per look: name, degrees
+    turned, millimetres moved, millimetres left over."""
     by_name = {view.name: view for view in views}
+    front = by_name["front"]
     report = []
-    for name, onto in [("left", ["front"]), ("right", ["front"]), ("leftFar", ["front", "left"]), ("rightFar", ["front", "right"])]:
+    for name, onto in [("left", ["front"]), ("right", ["front"]), ("leftFar", ["front", "left"]), ("rightFar", ["front", "right"]),
+                       ("up", ["front", "left", "right"]), ("down", ["front", "left", "right"])]:
         if name not in by_name:
             continue
         view = by_name[name]
         clouds = [by_name[k].cloud() for k in onto if k in by_name]
-        points, normals = (np.concatenate([c[k] for c in clouds]) for k in range(2))
-        keep = _is_head(points)
-        points, normals = points[keep], normals[keep]
-        tree = cKDTree(points)
-        for number in range(rounds):
-            mine, facing = view.cloud()
-            keep = _is_head(mine)
-            mine, facing = mine[keep], facing[keep]
-            far, match = tree.query(mine)
-            pair = (far < max(0.004, 0.015 * 0.85 ** number)) & ((facing * normals[match]).sum(1) > 0.7)
-            a, b, n = mine[pair], points[match[pair]], normals[match[pair]]
-            miss = ((b - a) * n).sum(1)
-            slope = np.hstack([np.cross(a, n), n])
-            weight = (1 / (1 + (miss / 0.002) ** 2))[:, None]
-            step = np.linalg.solve((slope * weight).T @ slope + 1e-6 * np.eye(6), (slope * weight).T @ miss)
-            turn = _turn(step[:3])
-            view.turn, view.shift = turn @ view.turn, turn @ view.shift + step[3:]
-        angle = np.degrees(np.arccos(np.clip((np.trace(view.turn) - 1) / 2, -1, 1)))
-        report.append((name, angle, np.linalg.norm(view.shift) * 1000, np.median(np.abs(miss)) * 1000))
+        if view.is_lost:
+            _search(view, clouds)
+        view.turn, view.shift, _ = _icp(view, clouds, _is_head, rounds, body=False)
+        far = cKDTree(np.concatenate([c[0] for c in clouds])).query(view.cloud()[0])[0]
+        left = np.median(far[far < 0.01])
+        view.alike = _match_photo(view, [by_name[k] for k in onto if k in by_name], clouds)
+        # The shoulders did not move in the room, so there the looks fit together the way the camera saw them.
+        (r0, t0), (r1, t1) = front.world, view.world
+        view.body_turn, view.body_shift = r0.T @ r1, r0.T @ (t1 - t0)
+        view.body_turn, view.body_shift, _ = _icp(view, [front.cloud(body=True)], _is_body, 15, body=True)
+        angle = np.degrees(np.linalg.norm(_axis(view.turn)))
+        report.append((name, angle, np.linalg.norm(view.shift) * 1000, left * 1000))
     return report
 
 
+def _icp(view: View, clouds, region, rounds: int, body: bool, reach: float = 0.015):
+    points, normals = (np.concatenate([c[k] for c in clouds]) for k in range(2))
+    keep = region(points)
+    points, normals = points[keep], normals[keep]
+    turn, shift = (view.body_turn, view.body_shift) if body else (view.turn, view.shift)
+    use = view.solid[::2, ::2]
+    own, own_normals = view.points[::2, ::2][use], view.normals[::2, ::2][use]
+    tree, miss = cKDTree(points), np.zeros(1)
+    for number in range(rounds):
+        mine, facing = own @ turn.T + shift, own_normals @ turn.T
+        keep = region(mine)
+        mine, facing = mine[keep], facing[keep]
+        far, match = tree.query(mine)
+        pair = (far < max(0.004, reach * 0.85 ** number)) & ((facing * normals[match]).sum(1) > 0.7)
+        if pair.sum() < 300:
+            break
+        a, b, n = mine[pair], points[match[pair]], normals[match[pair]]
+        miss = ((b - a) * n).sum(1)
+        slope = np.hstack([np.cross(a, n), n])
+        weight = (1 / (1 + (miss / 0.002) ** 2))[:, None]
+        step = np.linalg.solve((slope * weight).T @ slope + 1e-6 * np.eye(6), (slope * weight).T @ miss)
+        more = _turn(step[:3])
+        turn, shift = more @ turn, more @ shift + step[3:]
+    return turn, shift, np.median(np.abs(miss))
+
+
+def _detail(view: View, blur: float) -> np.ndarray:
+    """The photo without its slow changes in brightness: brows, eyes, nostrils and lips stay."""
+    light = np.log(view.image @ np.array([0.3, 0.59, 0.11], np.float32) + 0.01)
+    return gaussian_filter(light, blur) - gaussian_filter(light, 40)
+
+
+def _match_photo(view: View, others: list[View], clouds):
+    """Finds where the photo belongs by its brows, eyes, nose and lips. When the head was still moving, the photo and the
+    depth image show it in slightly different places, so the shape only gives a hint here."""
+    points, normals = (np.concatenate([c[k] for c in clouds]) for k in range(2))
+    keep = _is_head(points)
+    tree = cKDTree(points[keep])
+    surface, surface_normals = points[keep], normals[keep]
+    use = view.solid[::3, ::3]
+    own, own_normals = view.points[::3, ::3][use], view.normals[::3, ::3][use]
+
+    spots = []                                              # places in the middle of the face, as the other looks see them
+    for other in others:
+        solid = other.solid[::3, ::3]
+        place = other.points[::3, ::3][solid] @ other.turn.T + other.shift
+        facing = other.normals[::3, ::3][solid] @ other.turn.T
+        sight = other.turn @ other.lens + other.shift - place
+        good = (place[:, 1] > -0.07) & (place[:, 1] < 0.05) & (place[:, 2] > -0.02)
+        good &= (sight / np.linalg.norm(sight, axis=1, keepdims=True) * facing).sum(1) > 0.55
+        spots.append((other, place[good], facing[good]))
+
+    def sample(source, picture, place, turn, shift):
+        at = ((place - shift) @ turn - source.lens) @ source._to_picture.T
+        height, width = picture.shape
+        return map_coordinates(picture, [at[:, 1] / at[:, 2] * height - 0.5, at[:, 0] / at[:, 2] * width - 0.5], order=1, mode="nearest")
+
+    def compare(turn, shift, picture, wanted):
+        """How far the photo is off per spot, both made equally strong; and how alike they are."""
+        off, alike, amount = [], 0.0, 0
+        for (other, place, facing), want in zip(spots, wanted):
+            sight = view.lens - (place - shift) @ turn
+            seen = (sight / np.linalg.norm(sight, axis=1, keepdims=True) * (facing @ turn)).sum(1) > 0.5
+            if seen.sum() < 150:
+                off.append(np.zeros(len(place)))
+                continue
+            have = sample(view, picture, place, turn, shift)
+            a, b = want - want[seen].mean(), have - have[seen].mean()
+            a, b = a / max(a[seen].std(), 1e-6), b / max(b[seen].std(), 1e-6)
+            off.append((b - a) * seen)
+            alike += (a[seen] * b[seen]).sum()
+            amount += seen.sum()
+        return np.concatenate(off), alike / max(amount, 1)
+
+    best = (-np.inf, None)
+    starts = [(view.turn, view.shift), (np.eye(3), np.zeros(3))]
+    for axis, degrees in [((0, 1, 0), 9), ((0, 1, 0), -9), ((1, 0, 0), 8), ((1, 0, 0), -8)]:
+        extra = _turn(np.array(axis, float) * np.radians(degrees))
+        starts.append((extra @ view.turn, extra @ view.shift))
+    pictures = {blur: (_detail(view, blur), [sample(o, _detail(o, blur), p, o.photo_turn, o.photo_shift) for o, p, _ in spots]) for blur in (9, 4)}
+    if sum(len(p) for _, p, _ in spots) < 500 or view.name == "down":
+        starts = []                                         # nothing to compare, the shape has to do
+    for turn, shift in starts:
+        for blur, rounds in ((9, 8), (4, 8)):
+            picture, wanted = pictures[blur]
+            for _ in range(rounds):
+                mine, facing = own @ turn.T + shift, own_normals @ turn.T
+                inside = _is_head(mine)
+                mine, facing = mine[inside], facing[inside]
+                far, match = tree.query(mine)
+                pair = (far < 0.007) & ((facing * surface_normals[match]).sum(1) > 0.7)
+                a, b, n = mine[pair], surface[match[pair]], surface_normals[match[pair]]
+                miss = ((b - a) * n).sum(1)
+                slope = np.hstack([np.cross(a, n), n])
+                weight = 1 / (1 + (miss / 0.002) ** 2) / 0.0015 ** 2 / max(pair.sum(), 1) * 0.1
+                matrix, side = (slope * weight[:, None]).T @ slope, (slope * weight[:, None]).T @ miss
+
+                off, _ = compare(turn, shift, picture, wanted)
+                change = np.empty((len(off), 6))
+                for k in range(6):                          # what every small movement does to the photo
+                    tiny = np.zeros(6)
+                    tiny[k] = 0.004 if k < 3 else 0.0005
+                    more = _turn(tiny[:3])
+                    change[:, k] = (compare(more @ turn, more @ shift + tiny[3:], picture, wanted)[0] - off) / tiny[k]
+                weight = 1 / (1 + off ** 2) / max((off != 0).sum(), 1) * 1.5
+                matrix += (change * weight[:, None]).T @ change
+                side -= (change * weight[:, None]).T @ off
+                step = np.linalg.solve(matrix + 1e-6 * np.trace(matrix) * np.eye(6), side)
+                more = _turn(step[:3])
+                turn, shift = more @ turn, more @ shift + step[3:]
+        alike = compare(turn, shift, *pictures[4])[1]
+        fits = pair.sum() / max(len(pair), 1)
+        if alike + 0.5 * fits > best[0]:
+            best = (alike + 0.5 * fits, (turn, shift, np.median(np.abs(miss)), alike))
+    view.photo_turn, view.photo_shift = view.turn, view.shift
+    if best[1] is None or best[1][3] < 0.3:
+        return best[1][3] if best[1] else np.nan
+    view.photo_turn, view.photo_shift = best[1][:2]
+    return best[1][3]
+
+
+def _search(view: View, clouds) -> None:
+    """Without ARKit the head may have turned a lot further. Tries steps in that direction, around the bottom of the
+    neck, and keeps the one that fits best."""
+    points, normals = (np.concatenate([c[k] for c in clouds]) for k in range(2))
+    tree = cKDTree(points)
+    pivot = np.array([0, -0.11, -0.05])
+    axis, steps = {"down": ((1, 0, 0), range(0, 61, 10)), "up": ((-1, 0, 0), range(0, 41, 10)),
+                   "leftFar": ((0, -1, 0), range(0, 41, 8)), "rightFar": ((0, 1, 0), range(0, 41, 8))}.get(view.name, ((0, 1, 0), [0]))
+    best = (-1.0, None)
+    for sign in (1, -1):
+        for degrees in steps:
+            extra = _turn(np.array(axis, float) * np.radians(degrees) * sign)
+            view.turn, view.shift = extra, pivot - extra @ pivot
+            turn, shift, _ = _icp(view, clouds, _is_head, 12, body=False, reach=0.03)
+            mine = view.points[::4, ::4][view.solid[::4, ::4]] @ turn.T + shift
+            facing = view.normals[::4, ::4][view.solid[::4, ::4]] @ turn.T
+            keep = _is_head(mine)
+            far, match = tree.query(mine[keep])
+            fits = ((far < 0.004) & ((facing[keep] * normals[match]).sum(1) > 0.8)).sum()
+            if fits > best[0]:
+                best = (fits, (turn, shift))
+    view.turn, view.shift = best[1]
+
+
+def _is_body(points):
+    return (points[:, 1] < SHOULDER) & (points[:, 1] > -0.26) & (np.abs(points[:, 0]) < 0.2)
+
+
+def _axis(turn):
+    """The turn as axis times angle."""
+    angle = np.arccos(np.clip((np.trace(turn) - 1) / 2, -1, 1))
+    axis = np.array([turn[2, 1] - turn[1, 2], turn[0, 2] - turn[2, 0], turn[1, 0] - turn[0, 1]])
+    return axis * (0.5 if angle < 1e-6 else angle / (2 * np.sin(angle)))
+
+
 def _is_head(points):
-    return (points[:, 1] > NECK) & (points[:, 1] < 0.2) & (np.abs(points[:, 0]) < 0.12) & (np.abs(points[:, 2] + 0.015) < 0.145)
+    return (points[:, 1] > JAW - 0.02) & (points[:, 1] < 0.2) & (np.abs(points[:, 0]) < 0.12) & (np.abs(points[:, 2] + 0.015) < 0.145)
 
 
 def _turn(axis):
@@ -152,32 +336,84 @@ class Surface:
 def merge(views: list[View], cube: float = 0.002) -> Surface:
     """Fills a box with small cubes. Each cube learns from every look how far it is in front of or behind the surface;
     the surface is where that distance is zero (TSDF fusion)."""
-    low, high = np.array([-0.13, -0.15, -0.17]), np.array([0.13, 0.20, 0.13])
-    shape = np.ceil((high - low) / cube).astype(int)
-    grid = np.stack(np.meshgrid(*[low[k] + np.arange(shape[k]) * cube for k in range(3)], indexing="ij"), -1).reshape(-1, 3)
-    total, trust = np.zeros(len(grid)), np.zeros(len(grid))
-    band = 4 * cube
-    for view in views:
-        across, down, far = view.look_up(grid)
-        height, width = view.depth.shape
-        column, row = np.floor(across * width).astype(int), np.floor(down * height).astype(int)
-        hit = np.flatnonzero((far > 0.05) & (column >= 0) & (column < width) & (row >= 0) & (row < height))
-        row, column = row[hit], column[hit]
-        gap = view.depth[row, column] - far[hit]
-        use = view.solid[row, column] & (gap > -band)
-        hit, row, column, gap = hit[use], row[use], column[use], gap[use]
-        sight = view.points[row, column] - view.lens
-        facing = np.abs((view.normals[row, column] * sight).sum(1)) / np.linalg.norm(sight, axis=1)
-        weight = (facing / np.maximum(far[hit], 0.1)) ** 2 * _neck_share(view, grid[hit, 1])
-        total[hit] += weight * np.clip(gap / band, -1, 1)
-        trust[hit] += weight
-    seen = (trust > 0.02).reshape(shape)
-    soft = lambda values: gaussian_filter(values.reshape(shape), 1.1)
-    distance = np.where(seen, soft(total) / np.maximum(soft(trust), 1e-9), 1.0)
-    points, faces = _zero_surface(distance, seen)
-    points = points * cube + low
-    points, faces = _largest_part(points, faces)
+    space = _Space(cube)
+    distance, trust = space.measure(views)
+    seen = trust > 0.02
+    distance = np.where(seen, _soft(distance * trust) / np.maximum(_soft(trust), 1e-9), 1.0)
+    return _finish(*_zero_surface(distance, seen), space)
 
+
+def complete(views: list[View], head: np.ndarray, faces: np.ndarray, cube: float = 0.002) -> Surface:
+    """Like `merge`, but closed: where no look has seen anything, the avatar's own head and neck fill in.
+
+    `head`, `faces`: the avatar's skin around the head, already moved into head space by `into_head_space`.
+    """
+    space = _Space(cube)
+    distance, trust = space.measure(views)
+    height = space.grid[:, 1].reshape(space.shape)
+    trust = trust * np.clip((height - COLLAR) / 0.03, 0, 1)             # below that it is mostly shirt
+
+    guess = _stretch(merge(views, 0.003), head, faces)
+    away = _signed_distance(space.grid, guess, faces).reshape(space.shape)
+    prior = np.clip(away / space.band, -1, 1)
+    # Folds of the neck and the slope of the shoulders differ in every look; the avatar's neck keeps them in line.
+    own = _signed_distance(space.grid, head, faces).reshape(space.shape)
+    trust = trust * np.where(height < NECK, np.clip((0.014 - own) / 0.006, 0, 1), 1)
+    weight = _soft(trust)
+    total = _soft(np.where(trust > 0, distance, 0) * trust) + 0.15 * prior
+    distance = total / (weight + 0.15)
+    return _finish(*_zero_surface(distance, np.ones(space.shape, bool)), space)
+
+
+class _Space:
+    """The box around the head, cut into small cubes."""
+
+    def __init__(self, cube: float):
+        self.cube, self.band = cube, 4 * cube
+        self.low, high = np.array([-0.13, -0.15, -0.17]), np.array([0.13, 0.20, 0.13])
+        self.shape = tuple(np.ceil((high - self.low) / cube).astype(int))
+        steps = [self.low[k] + np.arange(self.shape[k]) * cube for k in range(3)]
+        self.grid = np.stack(np.meshgrid(*steps, indexing="ij"), -1).reshape(-1, 3)
+
+    def measure(self, views: list[View]):
+        """Per cube: the distance to the surface (-1 behind it ... 1 in front of it) and how sure that is."""
+        total, trust = np.zeros(len(self.grid)), np.zeros(len(self.grid))
+        for view in views:
+            across, down, far = view.look_up(self.grid)
+            height, width = view.depth.shape
+            column, row = np.floor(across * width).astype(int), np.floor(down * height).astype(int)
+            hit = np.flatnonzero((far > 0.05) & (column >= 0) & (column < width) & (row >= 0) & (row < height))
+            row, column = row[hit], column[hit]
+            gap = view.depth[row, column] - far[hit]
+            empty = (view.depth[row, column] > FAR) & (far[hit] < FAR)          # the wall is visible: nothing here
+            fine = view.solid[row, column] & (view.skin[row, column] | (self.grid[hit, 1] > NECK))
+            use = (fine & (gap > -self.band)) | empty
+            hit, row, column, gap, empty = hit[use], row[use], column[use], gap[use], empty[use]
+            sight = view.points[row, column] - view.lens
+            facing = np.abs((view.normals[row, column] * sight).sum(1)) / np.linalg.norm(sight, axis=1)
+            facing = np.where(empty, 0.4, facing)
+            weight = (facing / np.maximum(far[hit], 0.1)) ** 2 * _say(view, self.grid[hit, 1])
+            total[hit] += weight * np.clip(gap / self.band, -1, 1)
+            trust[hit] += weight
+        return (total / np.maximum(trust, 1e-9)).reshape(self.shape), trust.reshape(self.shape)
+
+
+def _say(view: View, height: np.ndarray) -> np.ndarray:
+    """Looking down, the hair hangs differently and the neck folds; looking up, the neck is stretched. So these two
+    only speak up where the others have seen little."""
+    if view.name == "down":
+        return 0.08 * (height > 0.06)
+    if view.name == "up":
+        return np.where(height < JAW, 0.6, 0.3) * (height < 0.0)
+    return np.ones(len(height))
+
+
+def _soft(values):
+    return gaussian_filter(values, 1.1)
+
+
+def _finish(points, faces, space: _Space) -> Surface:
+    points, faces = _largest_part(points * space.cube + space.low, faces)
     spread = _neighbours(faces, len(points))
     for _ in range(6):                                      # smooths without shrinking (Taubin)
         points = points + 0.55 * (spread @ points - points)
@@ -186,6 +422,59 @@ def merge(views: list[View], cube: float = 0.002) -> Surface:
     if (normals * (points - points.mean(0))).sum() < 0:
         faces, normals = faces[:, ::-1], -normals
     return Surface(points, faces, normals)
+
+
+# ---------------------------------------------------------------- what no camera has seen
+
+def into_head_space(points: np.ndarray, mask: np.ndarray, mask_on_avatar: np.ndarray):
+    """Moves points of the avatar to where they would be on the scanned head. Returns them and the way back:
+    a function from head space to the avatar."""
+    m, a = mask.mean(0), mask_on_avatar.mean(0)
+    u, s, vt = np.linalg.svd((mask - m).T @ (mask_on_avatar - a))
+    flip = np.array([1, 1, np.sign(np.linalg.det(u @ vt))])
+    turn, scale = u @ np.diag(flip) @ vt, (s * flip).sum() / ((mask - m) ** 2).sum()
+    return (points - a) @ turn.T / scale + m, lambda p: (p - m) @ turn * scale + a
+
+
+def weld(points: np.ndarray, faces: np.ndarray):
+    """Joins points that were split for the texture."""
+    _, first, same = np.unique(points.round(6), axis=0, return_index=True, return_inverse=True)
+    faces = same.ravel()[faces]
+    faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
+    return points[first], faces
+
+
+def _stretch(scan: Surface, head: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Pulls the avatar's head out to the scanned surface. Where there is no scan it follows its surroundings, so the
+    hair at the sides decides how thick the hair at the back is."""
+    normals = _normals(head, faces)
+    tree = cKDTree(scan.points)
+    move, sure = np.zeros(len(head)), np.zeros(len(head))
+    best = np.full(len(head), np.inf)
+    for step in np.arange(-0.03, 0.0605, 0.0015):           # walks along the normal until it meets the scan
+        far, near = tree.query(head + normals * step)
+        cost = far + 0.04 * abs(step) + np.where((scan.normals[near] * normals).sum(1) > 0.3, 0, 1)
+        hit = (far < 0.0035) & (cost < best)
+        best[hit], move[hit], sure[hit] = cost[hit], step, 1
+    sure *= (head[:, 1] > COLLAR + 0.01) & (np.abs(head[:, 0]) < 0.075 + 0.04 * (head[:, 1] > 0.03))    # not the ears
+    sure *= (head[:, 1] > NECK) | (np.abs(move) < 0.012)    # folds and shoulder muscles are not the neck
+    n = len(head)
+    smooth = sp.eye(n) - _neighbours(faces, n)
+    used = np.zeros(n, bool)
+    used[faces] = True
+    # The bottom of the neck stays where it is, there the body takes over.
+    fixed = np.clip((COLLAR - 0.01 - head[:, 1]) / 0.02, 0, 1)
+    system = sp.diags(sure + 5 * fixed + 1e-4 + ~used) + 30 * smooth.T @ smooth
+    return head + normals * splu(system.tocsc()).solve(sure * move)[:, None]
+
+
+def _signed_distance(grid: np.ndarray, points: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    normals = _normals(points, faces)
+    dots = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (1 / 3, 1 / 3, 1 / 3)])
+    places = np.einsum("dk,fkx->fdx", dots, points[faces]).reshape(-1, 3)
+    facing = np.einsum("dk,fkx->fdx", dots, normals[faces]).reshape(-1, 3)
+    _, near = cKDTree(places).query(grid, k=4, workers=-1)
+    return ((grid[:, None] - places[near]) * facing[near]).sum(-1).mean(1)
 
 
 def _zero_surface(distance: np.ndarray, seen: np.ndarray):
@@ -236,11 +525,6 @@ def _zero_surface(distance: np.ndarray, seen: np.ndarray):
     return points, np.concatenate(faces)
 
 
-def _neck_share(view: View, height: np.ndarray) -> np.ndarray:
-    """Only the front look knows the neck; in the others it is twisted."""
-    return np.ones(len(height)) if view.name == "front" else np.clip((height - NECK + 0.04) / 0.04, 0, 1)
-
-
 def _neighbours(faces, count):
     a, b = faces[:, [0, 1, 2]].T.ravel(), faces[:, [1, 2, 0]].T.ravel()
     links = sp.coo_matrix((np.ones(len(a)), (a, b)), (count, count)).tocsr()
@@ -276,18 +560,25 @@ def colour(surface: Surface, views: list[View]) -> None:
 
     found, trust = [], []
     for view in views:
-        across, down, far = view.look_up(points)
+        across, down, _ = view.look_up(points, photo=True)
         rows, columns = view.image.shape[:2]
         found.append(np.stack([map_coordinates(view.image[..., c], [down * rows - 0.5, across * columns - 0.5], order=1, mode="nearest")
                                for c in range(3)], 1))
+        across, down, far = view.look_up(points)
         height, width = view.depth.shape
         place = [down * height - 0.5, across * width - 0.5]
-        solid = map_coordinates(binary_erosion(view.solid, iterations=2).astype(float), place, order=1)
+        solid = map_coordinates(binary_erosion(view.solid, iterations=4).astype(float), place, order=1)
+        solid = solid * np.where(points[:, 1] > NECK, 1, map_coordinates(view.skin.astype(float), place, order=1))
         gap = map_coordinates(view.depth, place, order=0, mode="nearest") - far
-        sight = view.lens_place() - points
-        facing = np.clip((sight / np.linalg.norm(sight, axis=1, keepdims=True) * normals).sum(1), 0, 1)
-        weight = facing ** 3 * np.exp(-(gap / 0.008) ** 2) * solid * np.maximum(_neck_share(view, points[:, 1]), 1e-3)
-        trust.append(weight * (1.6 if view.name == "front" else 1.0))
+        there, outward = view.untwist(points, normals)
+        sight = view.lens - there
+        facing = np.clip((sight / np.linalg.norm(sight, axis=1, keepdims=True) * outward).sum(1), 0, 1)
+        # Shine is bright and has lost the colour of the skin; another look may see the same spot without it.
+        light, warm = found[-1] @ [0.3, 0.59, 0.11], found[-1][:, 0] / np.maximum(found[-1][:, 2], 1e-4)
+        usual = np.median(light[(solid > 0.5) & (warm > 1.8)])
+        solid = solid * (1 - 0.97 * np.clip(light / usual / 0.7 - 2.2, 0, 1) * np.clip((2.2 - warm) / 0.5, 0, 1))
+        weight = facing ** 3 * np.exp(-(gap / 0.008) ** 2) * solid
+        trust.append(weight * (1.6 if view.name == "front" else 1.0) * (0.25 if view.name in ("up", "down") else 1.0))
     trust = np.stack(trust, 1)
     for _ in range(40):
         trust = 0.5 * trust + 0.5 * (spread @ trust) * (trust > 0)
@@ -301,19 +592,80 @@ def colour(surface: Surface, views: list[View]) -> None:
         if both.sum() > 300:
             found[number] = found[number] * np.clip(np.median(found[base][both] / np.maximum(found[number][both], 1e-3), axis=0), 0.6, 1.6)
 
+    best = trust.max(1)
     trust = trust ** 5
     total = trust.sum(1)
     result = sum(f * trust[:, [k]] for k, f in enumerate(found)) / np.maximum(total, 1e-12)[:, None]
-    empty = total < 1e-9
-    for _ in range(80):                                     # spots nobody saw well borrow from their neighbours
-        if not empty.any():
-            break
-        share = spread @ sp.diags((~empty).astype(float))
-        amount = np.asarray(share.sum(1)).ravel()
-        fill = empty & (amount > 0)
-        result[fill] = (share @ result)[fill] / amount[fill, None]
-        empty &= ~fill
+    light = result @ [0.3, 0.59, 0.11]
+    known = (best > 0.05) & (points[:, 1] > COLLAR + 0.01)
+
+    # Hair or skin? Hair is dark over a wider area, brows and eyes only in one spot. Behind the ears it ends at the nape.
+    around = np.where(known, np.minimum(light, 0.3), 0)
+    amount = known.astype(float)
+    for _ in range(60):
+        around, amount = spread @ around, spread @ amount
+    around = around / np.maximum(amount, 1e-9)
+    nape = np.interp(points[:, 2], [-0.08, -0.03], [NAPE, 0.01])        # rises towards the ears
+    warm = result[:, 0] / np.maximum(result[:, 2], 1e-4)        # skin is far more red than blue, shiny hair is not
+    hair = np.where(known & (amount > 0.05), (around < 0.075) | ((warm < 1.8) & (points[:, 1] > 0.03) & (around < 0.12)) | ((warm < 1.8) & (points[:, 1] > 0.075)), points[:, 1] > nape)
+    hair &= points[:, 1] > np.minimum(nape, -0.015) - 0.01
+    hair &= ~((points[:, 2] > 0.02) & (points[:, 1] < 0.056))   # brows, eyes, beard
+    hair &= ~(known & (warm > 2.2) & (light > 0.02))            # shadows on skin, and the short hair at the temples
+
+    # Light on dark hair turns grey-blue and changes with every step, so it is toned down.
+    strands = hair & known
+    usual = np.median(light[strands])
+    top = usual * 1.4
+    calm = np.where(light > top, top + usual * 1.2 * np.tanh((light - top) / (usual * 4)), light)
+    tone = np.median(result[strands] / np.maximum(light[strands], 1e-4)[:, None], axis=0)
+    tone = tone * 0.75 + 0.25
+    result[hair] = calm[hair, None] * tone
+
+    # Hair nobody has seen gets made-up strands and curls, as strong as the ones that were seen, and fades in at the edge.
+    level, amount, smooth = np.where(strands, calm, 0), strands.astype(float), points.copy()
+    for _ in range(25):
+        level, amount, smooth = spread @ level, spread @ amount, spread @ smooth
+    sure = strands & (best > 0.15)
+    grain = np.std((calm / np.maximum(level / np.maximum(amount, 1e-9), 1e-4))[sure].clip(0, 3))
+    bump = np.std(((points - smooth) * surface.normals).sum(1)[sure].clip(-0.004, 0.004))
+    open_hair = (hair & ~known).astype(float)
+    fade = open_hair.copy()
+    for _ in range(12):
+        fade = np.minimum(fade, spread @ fade)
+    strand, curl = _noise(points, (0.0012, 0.006, 0.0012), 1), _noise(points, (0.004, 0.005, 0.004), 2)
+    made = usual * np.clip(1 + grain * (0.7 * strand + 0.5 * curl), 0.35, 2.5)
+    result = np.where((open_hair > 0)[:, None], made[:, None] * tone, result)
+
+    for _ in range(60):
+        points = points + fade[:, None] * (spread @ points - points)
+    points = points + surface.normals * (1.3 * bump * curl * fade)[:, None]
+    surface.points, surface.normals = points, _normals(points, surface.faces)
+
+    # Skin nobody has seen, such as the back of the neck, flows on smoothly from the skin around it.
+    open_skin = ~hair & ~known
+    good = ~hair & known & (points[:, 1] < -0.03) & (light > 0.06)
+    result[open_skin] = np.median(result[good], axis=0)
+    fade = open_skin.astype(float)
+    for _ in range(10):
+        fade = spread @ np.maximum(fade, open_skin)
+    wide = np.where(hair[:, None], np.median(result[good], axis=0), result)
+    for _ in range(400):
+        wide = np.where(open_skin[:, None], spread @ wide, wide)
+    calm = wide
+    for _ in range(12):
+        calm = spread @ calm
+    fade = (fade * ~hair)[:, None]
+    result = result * (1 - fade) + calm * fade
     surface.colours = np.clip(result, 0, 1)
+
+
+def _noise(points: np.ndarray, size: tuple, seed: int) -> np.ndarray:
+    """Soft random values in space; `size` is how far they reach in each direction, in metres."""
+    cell = min(size) * 0.8
+    low = points.min(0) - 0.01
+    shape = np.ceil((points.max(0) + 0.01 - low) / cell).astype(int) + 1
+    grid = gaussian_filter(np.random.default_rng(seed).normal(size=shape).astype(np.float32), [s / cell for s in size], mode="wrap")
+    return map_coordinates(grid / grid.std(), ((points - low) / cell).T, order=1)
 
 
 # ---------------------------------------------------------------- looking at it
@@ -331,7 +683,7 @@ def draw(surface: Surface, degrees: float, plain: bool = False, size=(520, 640),
     else:
         colours = surface.colours
     faces = surface.faces[normals[surface.faces].mean(1)[:, 2] > 0]
-    steps = 5                                               # many dots per triangle, the nearest one wins
+    steps = max(5, int(np.ceil(scale / 330)))               # many dots per triangle, the nearest one wins
     dots = np.array([(i, j, steps - i - j) for i in range(steps + 1) for j in range(steps + 1 - i)]) / steps
     place = np.einsum("dk,fkx->fdx", dots, points[faces]).reshape(-1, 3)
     paint = np.einsum("dk,fkx->fdx", dots, colours[faces]).reshape(-1, 3)

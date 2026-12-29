@@ -6,6 +6,18 @@ import Observation
 @Observable
 final class BodyScanViewModel {
 
+    /// What this scan is for. The body does not change with every haircut, so the head can be done alone.
+    nonisolated enum Part: String, Identifiable {
+        case head, everything
+        var id: String { rawValue }
+    }
+
+    let part: Part
+
+    init(part: Part) {
+        self.part = part
+    }
+
     enum Phase: Equatable {
         case starting
         case denied
@@ -40,7 +52,7 @@ final class BodyScanViewModel {
     /// Recent distances to the eyes; their middle is steadier than a single reading.
     private var eyeDistances: [(time: Double, metres: Double)] = []
     /// Kept when only the body has to be done again.
-    private var face: FaceScan?
+    private(set) var face: FaceScan?
     /// The last frame in which ARKit still knew the face; turned far away it loses it.
     private var lastSeen: FaceReading?
     /// How long the face has been held still, 0...1.
@@ -122,7 +134,7 @@ final class BodyScanViewModel {
                 }
             }
 
-            let face: FaceScan
+            var face: FaceScan
             if let known = self.face {
                 face = known
             } else {
@@ -130,6 +142,11 @@ final class BodyScanViewModel {
                 self.face = face
             }
             camera.readsFace = false
+            guard part == .everything else {
+                phase = .done
+                speaker.start("Tadaa! Udah jadi. Cek hasilnya di HP.")
+                return
+            }
             phase = .introducingBody
             try await speaker.say("Mukanya beres! Sekarang badan. Sandarin HP-nya, terus mundur sampai kakimu kelihatan.")
 
@@ -139,6 +156,10 @@ final class BodyScanViewModel {
             for pose in BodyPose.allCases {
                 let (photo, view) = try await photograph(pose)
                 views[pose] = view
+                if pose == .back {
+                    face.back = FaceShot(back: photo)
+                    self.face = face
+                }
                 if pose == .front {
                     guard let distance = steadyEyeDistance(at: photo) else { throw BodyScanError.hint(.faceHidden) }
                     let measured = try await scanner.height(of: view, in: photo, eyeDistance: distance)
@@ -170,7 +191,7 @@ final class BodyScanViewModel {
         for pose in FacePose.allCases {
             let left = shots[.left]?.turn
             let side: Double? = switch pose {
-            case .front, .left: nil
+            case .front, .left, .up, .down: nil
             case .leftFar: left
             case .right, .rightFar: left.map { -$0 }
             }
@@ -192,7 +213,8 @@ final class BodyScanViewModel {
         var badChecks = 0
         var goodChecks = 0
         var checked = 0.0
-        let needed = pose.isFar ? 10 : 8
+        let needed = pose.isBlind ? 10 : 8
+        var lastAngle = 0.0
         while true {
             try await Task.sleep(for: .milliseconds(100))
             guard let photo = latest, photo.frame.timestamp != checked else { continue }
@@ -200,15 +222,21 @@ final class BodyScanViewModel {
 
             if let face = photo.frame.face { lastSeen = face }
             var found = FaceHint.check(photo.frame.face, box: photo.faceBox, pose: pose, side: side)
-            // Seen from the side ARKit loses the face. If it was well on its way there, that is exactly what we want.
-            if pose.isFar, photo.frame.face == nil, let turn = lastSeen?.turn, abs(turn) > 45,
-               side.map({ ($0 > 0) == (turn > 0) }) ?? true { found = nil }
+            // Turned away ARKit loses the face. If it was well on its way there, that is exactly what we want.
+            if photo.frame.face == nil, let lastSeen, wasNearlyThere(lastSeen, pose: pose, side: side) { found = nil }
+            // The photo waits until the head stops moving: the depth image is a blink older than the photo, and while
+            // moving they would show the head in two places.
+            if pose != .front, found == nil, let face = photo.frame.face {
+                let angle = pose.isNod ? face.nod : face.turn
+                if abs(angle - lastAngle) > 2.5 { found = .turnMore }
+                lastAngle = angle
+            }
             guard let hint = found else {
                 badChecks = 0
                 goodChecks += 1
                 faceProgress = Double(goodChecks) / Double(needed)
                 phase = .face(pose, nil)
-                if pose.isFar, goodChecks == 2 { speaker.start("Tahan, ya") }     // the screen is out of sight
+                if pose.isBlind, goodChecks == 2 { speaker.start("Tahan, ya") }     // the screen is out of sight
                 if goodChecks >= needed, let shot = FaceShot(photo: photo, lastSeen: lastSeen) { return shot }
                 continue
             }
@@ -226,6 +254,15 @@ final class BodyScanViewModel {
                 speaker.start(hint.message)
                 lastSpoken = clock.now
             }
+        }
+    }
+
+    private func wasNearlyThere(_ face: FaceReading, pose: FacePose, side: Double?) -> Bool {
+        switch pose {
+        case .leftFar, .rightFar: abs(face.turn) > 45 && (side.map { ($0 > 0) == (face.turn > 0) } ?? true)
+        case .up: face.nod > 15
+        case .down: face.nod < -20
+        default: false
         }
     }
 

@@ -5,7 +5,8 @@ struct AvatarView: View {
 
     @Environment(AvatarStore.self) private var avatar
 
-    @State private var isScanning = false
+    @State private var scan: BodyScanViewModel.Part?
+    @State private var isChoosing = false
     @State private var isCorrecting = false
 
     var body: some View {
@@ -20,12 +21,16 @@ struct AvatarView: View {
                 HStack(spacing: 12) {
                     Button("Kurang mirip?") { isCorrecting = true }
                         .buttonStyle(.tdSecondary)
-                    Button("Scan ulang", systemImage: "camera.viewfinder") { isScanning = true }
+                    Button("Scan ulang", systemImage: "camera.viewfinder") { isChoosing = true }
                         .buttonStyle(.tdPrimary)
+                        .confirmationDialog("Mau scan apa?", isPresented: $isChoosing, titleVisibility: .visible) {
+                            Button("Muka aja") { scan = .head }
+                            Button("Muka dan badan") { scan = .everything }
+                        }
                 }
                 .disabled(avatar.state != .ready)
             } else {
-                AvatarIntro(isReady: avatar.state == .ready) { isScanning = true }
+                AvatarIntro(isReady: avatar.state == .ready) { scan = .everything }
             }
         }
         .padding(.horizontal, 16)
@@ -33,8 +38,8 @@ struct AvatarView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.tdBackground)
         .task { await avatar.load() }
-        .fullScreenCover(isPresented: $isScanning) {
-            BodyScanView(onFinish: avatar.use)
+        .fullScreenCover(item: $scan) { part in
+            BodyScanView(part: part, onFinish: avatar.use)
         }
         .sheet(isPresented: $isCorrecting) {
             AvatarCorrectionView(avatar: avatar)

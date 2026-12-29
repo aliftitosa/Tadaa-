@@ -14,6 +14,8 @@ nonisolated struct FaceReading: Sendable {
     let turn: Double
     /// Degrees away from looking straight at the phone, in any direction.
     let offAxis: Double
+    /// Degrees the nose points above (positive) or below the phone.
+    let nod: Double
     /// Mouth closed and eyes open.
     let isCalm: Bool
     /// Where the head is in ARKit's world.
@@ -42,6 +44,16 @@ nonisolated struct FaceShot: @unchecked Sendable {
         transform = known.transform
         depth = photo.depthPicture()
     }
+
+    /// The back of the head, from the body photo taken a few steps away. No face, so ARKit does not know where it is.
+    init(back photo: BodyPhoto) {
+        image = photo.image
+        imagePoints = []
+        points = []
+        turn = 180
+        transform = matrix_identity_float4x4
+        depth = photo.depthPicture()
+    }
 }
 
 /// The head from the front and from both sides. Lives in memory only and is never saved.
@@ -49,11 +61,13 @@ nonisolated struct FaceScan: Sendable {
     let shots: [FacePose: FaceShot]
     /// The shape of the face in metres; the average of a few looks is steadier than one.
     let points: [SIMD3<Float>]
+    /// Taken later than the rest, during the body scan.
+    var back: FaceShot?
 
     init?(shots: [FacePose: FaceShot]) {
         guard let front = shots[.front], !front.points.isEmpty else { return nil }
         // Turned far away, ARKit guesses half of the face.
-        let all = shots.filter { !$0.key.isFar }.values.map { $0.points }.filter { $0.count == front.points.count }
+        let all = shots.filter { !$0.key.isBlind }.values.map { $0.points }.filter { $0.count == front.points.count }
         self.shots = shots
         points = front.points.indices.map { index in
             all.reduce(SIMD3<Float>()) { $0 + $1[index] } / Float(all.count)

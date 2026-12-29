@@ -14,6 +14,8 @@ Kalimat tanpa file dibacakan suara bawaan iPhone. File boleh diganti rekaman sen
 | Tahan, ya | `suara_tahan_ya.m4a` |
 | Sip, gantian tengok kanan | `suara_sip_gantian_tengok_kanan.m4a` |
 | Terus lagi, sampai mukamu nyamping | `suara_terus_lagi_sampai_mukamu_nyamping.m4a` |
+| Balik lihat depan, terus dongak pelan-pelan | `suara_balik_lihat_depan_terus_dongak_pelan_pelan.m4a` |
+| Terakhir, nunduk sampai ubun-ubunmu kelihatan | `suara_terakhir_nunduk_sampai_ubun_ubunmu_kelihatan.m4a` |
 | Mukanya beres! Sekarang badan. Sandarin HP-nya, terus mundur sampai kakimu kelihatan. | `suara_mukanya_beres_sekarang_badan_sandarin_hp_nya_terus_mundur_sampai_kakimu_kelihatan.m4a` |
 | Tangannya buka dikit | `suara_tangannya_buka_dikit.m4a` |
 | Putar badan ke kiri, tangannya turunin | `suara_putar_badan_ke_kiri_tangannya_turunin.m4a` |

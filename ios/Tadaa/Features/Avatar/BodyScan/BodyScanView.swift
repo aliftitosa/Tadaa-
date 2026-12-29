@@ -6,8 +6,13 @@ struct BodyScanView: View {
 
     let onFinish: (BodyScanResult) -> Void
 
-    @State private var model = BodyScanViewModel()
+    @State private var model: BodyScanViewModel
     @Environment(\.dismiss) private var dismiss
+
+    init(part: BodyScanViewModel.Part = .everything, onFinish: @escaping (BodyScanResult) -> Void) {
+        self.onFinish = onFinish
+        _model = State(initialValue: BodyScanViewModel(part: part))
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -16,6 +21,8 @@ struct BodyScanView: View {
                     onFinish(result)
                     dismiss()
                 }
+            } else if model.part == .head, model.phase == .done, let face = model.face {
+                HeadScanResultView(face: face, retry: model.restart) { dismiss() }
             } else {
                 BodyCameraPreview(image: model.preview) {
                     ScanGuide(model: model)
@@ -54,5 +61,5 @@ struct BodyScanView: View {
 }
 
 #Preview {
-    BodyScanView { _ in }
+    BodyScanView(onFinish: { _ in })
 }

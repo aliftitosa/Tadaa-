@@ -44,7 +44,7 @@ struct FaceScanExport: Encodable {
     let photo: Data
     /// The looks from the left and the right.
     let sides: [String: Side]
-    /// All looks: front, left, leftFar, right, rightFar.
+    /// All looks by the name of their `FacePose`, and `back` from the body scan.
     let shots: [String: Shot]
     /// ARKit's average face, the same for everybody.
     let averagePoints: [[Float]]
@@ -67,6 +67,7 @@ struct FaceScanExport: Encodable {
         for (pose, shot) in face.shots {
             shots[String(describing: pose)] = Shot(shot)
         }
+        shots["back"] = face.back.flatMap { Shot($0) }
         self.shots = shots
         self.photo = photo
         averagePoints = average.vertices.map { [$0.x, $0.y, $0.z] }

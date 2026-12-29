@@ -11,7 +11,7 @@ struct BodyScanPanel: View {
     var body: some View {
         VStack(spacing: 14) {
             if let step {
-                ScanProgress(step: step, isOnLime: isGood)
+                ScanProgress(step: step, hasBody: model.part == .everything, isOnLime: isGood)
             }
             Text(message)
                 .font(.tdDisplay(34, relativeTo: .title))
@@ -85,12 +85,15 @@ private struct ScanProgress: View {
     }
 
     let step: Step
+    let hasBody: Bool
     let isOnLime: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             ScanStage(title: "1. Muka", count: FacePose.allCases.count, reached: faceSteps, isCurrent: isFace, isOnLime: isOnLime)
-            ScanStage(title: "2. Badan", count: BodyPose.allCases.count, reached: bodySteps, isCurrent: !isFace, isOnLime: isOnLime)
+            if hasBody {
+                ScanStage(title: "2. Badan", count: BodyPose.allCases.count, reached: bodySteps, isCurrent: !isFace, isOnLime: isOnLime)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isFace

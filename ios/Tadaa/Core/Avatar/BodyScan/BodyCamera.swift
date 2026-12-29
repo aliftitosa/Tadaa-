@@ -77,6 +77,8 @@ final class BodyCamera: NSObject {
         let turn = atan2(toPhone.z * nose.x - toPhone.x * nose.z, toPhone.x * nose.x + toPhone.z * nose.z)
         let offAxis = acos(min(1, max(-1, simd_dot(nose, toPhone))))
 
+        let nod = asin(min(1, max(-1, nose.y))) - asin(min(1, max(-1, toPhone.y)))
+
         func strength(_ part: ARFaceAnchor.BlendShapeLocation) -> Float { face.blendShapes[part]?.floatValue ?? 0 }
         return FaceReading(
             points: vertices.indices.map { vertices[$0] - (posed[$0] - calm[$0]) },
@@ -86,6 +88,7 @@ final class BodyCamera: NSObject {
             },
             turn: Double(turn) * 180 / .pi,
             offAxis: Double(offAxis) * 180 / .pi,
+            nod: Double(nod) * 180 / .pi,
             isCalm: strength(.jawOpen) < 0.2 && strength(.eyeBlinkLeft) < 0.4 && strength(.eyeBlinkRight) < 0.4,
             transform: face.transform
         )
