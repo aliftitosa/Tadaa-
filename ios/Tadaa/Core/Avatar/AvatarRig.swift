@@ -1,65 +1,125 @@
 import Foundation
 import RealityKit
+import UIKit
 import simd
 
-/// Loads the avatar and its clothes, and applies body shapes to all of them. Add `root` to a `RealityView`.
+/// Loads the avatar with its face, hair and clothes, and applies body shapes to all of them.
+/// Add `root` to a `RealityView`.
 final class AvatarRig {
+
+    /// Things the avatar wears one of at a time.
+    enum Layer {
+        case top, bottom, hair
+    }
 
     let root = Entity()
 
-    private var body: Entity?
+    private var skin: Entity?
+    private var eyebrows: Entity?
+    /// Always there: skin, eyes, eyelashes, eyebrows and innerwear.
+    private var fixed: [Entity] = []
     private var innerwear: Entity?
-    private var worn: [Garment.Slot: Entity] = [:]
-    /// What should be worn; a garment that finishes loading too late is not put on any more.
-    private var wanted: [Garment.Slot: String] = [:]
+
+    private var worn: [Layer: Entity] = [:]
+    /// What should be worn; a file that finishes loading too late is not put on any more.
+    private var wanted: [Layer: String] = [:]
     private var loaded: [String: Entity] = [:]
+
     private var shape = BodyShape()
+    private var appearance = Appearance()
+
+    // The textures are lighter than the real thing, so there is room for highlights. Must match `looks.py`.
+    private static let skinRoom = 1.35
+    private static let hairRoom = 1.8
 
     func load() async throws {
-        guard body == nil else { return }
-        let avatar = try await Self.entity(named: "avatar")
+        guard skin == nil else { return }
+        let body = try await Self.entity(named: "avatar")
+        // The avatar still works without these, it only looks less alive.
+        let eyes = try? await Self.entity(named: "mata")
+        let lashes = try? await Self.entity(named: "bulu_mata")
+        eyebrows = try? await Self.entity(named: "alis")
         innerwear = try? await Self.entity(named: Garment.innerwearFile)
-        body = avatar
-        root.addChild(avatar)
-        if let innerwear { root.addChild(innerwear) }
+
+        skin = body
+        fixed = [body, eyes, lashes, eyebrows, innerwear].compactMap { $0 }
+        if let lashes { Self.tint(lashes, with: NamedAvatarColor.hairs[0].color, isHair: true) }
+        fixed.forEach { root.addChild($0) }
+        applyColors()
     }
 
-    /// Clothes have the same blend shapes as the body, so they follow every change of it.
-    func wear(_ garment: Garment) async throws {
-        guard wanted[garment.slot] != garment.id else { return }
-        wanted[garment.slot] = garment.id
+    /// Everything has the same blend shapes as the body, so it follows every change of it.
+    /// `nil` takes the layer off.
+    func wear(_ file: String?, as layer: Layer) async throws {
+        guard let file else {
+            wanted[layer] = nil
+            worn.removeValue(forKey: layer)?.removeFromParent()
+            return
+        }
+        guard wanted[layer] != file else { return }
+        wanted[layer] = file
 
         let entity: Entity
-        if let known = loaded[garment.id] {
+        if let known = loaded[file] {
             entity = known
         } else {
             do {
-                entity = try await Self.entity(named: garment.id)
+                entity = try await Self.entity(named: file)
             } catch {
-                if wanted[garment.slot] == garment.id { wanted[garment.slot] = nil }
+                if wanted[layer] == file { wanted[layer] = nil }
                 throw error
             }
-            loaded[garment.id] = entity
+            loaded[file] = entity
         }
-        guard wanted[garment.slot] == garment.id else { return }
+        guard wanted[layer] == file else { return }
 
         Self.apply(shape, to: entity)
-        worn[garment.slot]?.removeFromParent()
-        worn[garment.slot] = entity
+        if layer == .hair { Self.tint(entity, with: appearance.hair.brightened(by: Self.hairRoom), isHair: true) }
+        worn[layer]?.removeFromParent()
+        worn[layer] = entity
         root.addChild(entity)
-        innerwear?.isEnabled = worn.count < 2
+        innerwear?.isEnabled = worn[.top] == nil || worn[.bottom] == nil
     }
 
     func apply(_ shape: BodyShape) {
         self.shape = shape
-        for entity in [body, innerwear].compactMap({ $0 }) + worn.values {
+        for entity in fixed + worn.values {
             Self.apply(shape, to: entity)
         }
+    }
+
+    /// Colours only; the hairstyle is put on with `wear`.
+    func apply(_ appearance: Appearance) {
+        self.appearance = appearance
+        applyColors()
     }
 
     /// Turns the avatar around its vertical axis.
     func turn(to radians: Float) {
         root.orientation = simd_quatf(angle: radians, axis: [0, 1, 0])
+    }
+
+    // MARK: Colours
+
+    private func applyColors() {
+        if let skin { Self.tint(skin, with: appearance.skin.brightened(by: Self.skinRoom), isHair: false) }
+        let hair = appearance.hair.brightened(by: Self.hairRoom)
+        for entity in [eyebrows, worn[.hair]].compactMap({ $0 }) {
+            Self.tint(entity, with: hair, isHair: true)
+        }
+    }
+
+    private static func tint(_ entity: Entity, with color: AvatarColor, isHair: Bool) {
+        for mesh in Self.meshes(in: entity) {
+            guard var model = mesh.components[ModelComponent.self] else { continue }
+            model.materials = model.materials.map { original -> any RealityKit.Material in
+                guard var material = original as? PhysicallyBasedMaterial else { return original }
+                material.baseColor.tint = UIColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
+                if isHair { material.faceCulling = .none }      // strands are visible from both sides
+                return material
+            }
+            mesh.components.set(model)
+        }
     }
 
     // MARK: Files

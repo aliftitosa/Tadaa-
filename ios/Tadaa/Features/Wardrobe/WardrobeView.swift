@@ -33,6 +33,7 @@ struct WardrobeView: View {
 
             Picker("Cara mengatur avatar", selection: $model.controls) {
                 Text("Baju").tag(WardrobeViewModel.Controls.outfit)
+                Text("Muka").tag(WardrobeViewModel.Controls.appearance)
                 Text("Bentuk").tag(WardrobeViewModel.Controls.shape)
                 Text("Ukuran").tag(WardrobeViewModel.Controls.measurements)
             }
@@ -40,6 +41,7 @@ struct WardrobeView: View {
 
             switch model.controls {
             case .outfit: OutfitControls(model: model)
+            case .appearance: AppearanceControls(model: model)
             case .shape: BodyShapeControls(model: model)
             case .measurements: BodyMeasureControls(model: model)
             }

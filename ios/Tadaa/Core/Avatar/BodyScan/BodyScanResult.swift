@@ -13,4 +13,5 @@ nonisolated struct BodyScanResult: Sendable {
     /// Seen from the side; gives the avatar its posture.
     let outline: BodyOutline?
     let views: [BodyPose: BodyView]
+    let colors: BodyColors?
 }

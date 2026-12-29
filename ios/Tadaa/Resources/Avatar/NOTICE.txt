@@ -1,3 +1,6 @@
 avatar.usdz is generated with Anny (https://github.com/naver/anny), Copyright (c) 2025 NAVER Corp.,
 Apache License 2.0, from MakeHuman / MPFB2 body assets released under CC0 1.0.
 Regenerate it with ml/notebooks/avatar/03_slider_badan.ipynb.
+
+The skin texture in avatar.usdz and everything in Tampilan/ (eyes, eyebrows, eyelashes, hair) comes from the
+MakeHuman system assets, released under CC0 1.0. Regenerate with ml/notebooks/avatar/15_kulit_dan_rambut.ipynb.

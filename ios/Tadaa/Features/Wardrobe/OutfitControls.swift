@@ -7,53 +7,21 @@ struct OutfitControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            GarmentRow(title: "Atasan", garments: Garment.tops, selection: $model.outfit.topID)
-            GarmentRow(title: "Bawahan", garments: Garment.bottoms, selection: $model.outfit.bottomID)
-        }
-        .disabled(model.avatarState != .ready)
-    }
-}
-
-private struct GarmentRow: View {
-    let title: LocalizedStringKey
-    let garments: [Garment]
-    @Binding var selection: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.tdBody(15, weight: .semiBold))
-                .foregroundStyle(Color.tdText)
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(garments) { garment in
-                        GarmentChip(title: garment.title, isSelected: garment.id == selection) {
-                            selection = garment.id
-                        }
+            ChoiceRow(title: "Atasan") {
+                ForEach(Garment.tops) { garment in
+                    ChoiceChip(title: garment.title, isSelected: garment.id == model.outfit.topID) {
+                        model.outfit.topID = garment.id
                     }
                 }
             }
-            .scrollIndicators(.hidden)
+            ChoiceRow(title: "Bawahan") {
+                ForEach(Garment.bottoms) { garment in
+                    ChoiceChip(title: garment.title, isSelected: garment.id == model.outfit.bottomID) {
+                        model.outfit.bottomID = garment.id
+                    }
+                }
+            }
         }
-    }
-}
-
-private struct GarmentChip: View {
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.tdBody(15, weight: .semiBold))
-                .foregroundStyle(isSelected ? Color.tdOnAccent : Color.tdText)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(isSelected ? Color.tdLilac : Color.tdSurface))
-                .overlay(Capsule().stroke(Color.tdHairline, lineWidth: isSelected ? 0 : 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .disabled(model.avatarState != .ready)
     }
 }

@@ -10,7 +10,7 @@ final class WardrobeViewModel {
     }
 
     enum Controls: CaseIterable {
-        case outfit, shape, measurements
+        case outfit, appearance, shape, measurements
     }
 
     private(set) var avatarState: AvatarState = .loading
@@ -31,6 +31,16 @@ final class WardrobeViewModel {
             guard outfit != oldValue else { return }
             Self.save(outfit, for: AppStorageKey.outfit)
             Task { await dress() }
+        }
+    }
+
+    /// Hair and colours, remembered on this iPhone only.
+    var appearance: Appearance {
+        didSet {
+            guard appearance != oldValue else { return }
+            Self.save(appearance, for: AppStorageKey.avatarAppearance)
+            rig.apply(appearance)
+            if appearance.hairstyleID != oldValue.hairstyleID { Task { await dress() } }
         }
     }
 
@@ -56,6 +66,7 @@ final class WardrobeViewModel {
     init() {
         shape = Self.saved(BodyShape.self, for: AppStorageKey.bodyShape) ?? BodyShape()
         outfit = Self.saved(Outfit.self, for: AppStorageKey.outfit) ?? Outfit()
+        appearance = Self.saved(Appearance.self, for: AppStorageKey.avatarAppearance) ?? Appearance()
     }
 
     var heightLabel: String {
@@ -69,6 +80,7 @@ final class WardrobeViewModel {
             let tape = try await Task.detached { try AvatarTape.load() }.value
             fitter = AvatarFitter(tape: tape)
             rig.apply(shape)
+            rig.apply(appearance)
             measureAvatar()
             targets = sizes
             await dress()
@@ -79,13 +91,16 @@ final class WardrobeViewModel {
         }
     }
 
-    /// A garment that cannot be opened is skipped; the avatar keeps what it wore, or its innerwear.
+    /// A file that cannot be opened is skipped; the avatar keeps what it wore, or its innerwear.
     private func dress() async {
-        for garment in [outfit.top, outfit.bottom] {
+        let layers: [(String?, AvatarRig.Layer)] = [
+            (outfit.top.id, .top), (outfit.bottom.id, .bottom), (appearance.hairstyleID, .hair),
+        ]
+        for (file, layer) in layers {
             do {
-                try await rig.wear(garment)
+                try await rig.wear(file, as: layer)
             } catch {
-                print("Garment \(garment.id) failed to load: \(error)")
+                print("\(file ?? "nothing") failed to load: \(error)")
             }
         }
     }
@@ -123,6 +138,8 @@ final class WardrobeViewModel {
         resetShape()
         targets.merge(scan.measurements) { _, new in new }
         newOutline = scan.outline
+        if let skin = scan.colors?.skin { appearance.skin = skin }
+        if let hair = scan.colors?.hair { appearance.hair = hair }
         fitAvatar()
     }
 

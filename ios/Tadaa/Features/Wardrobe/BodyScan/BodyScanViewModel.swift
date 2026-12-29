@@ -69,9 +69,10 @@ final class BodyScanViewModel {
     func correctHeight(to height: Double) {
         UserDefaults.standard.set(height, forKey: AppStorageKey.bodyHeight)
         guard let views = result?.views else { return }
+        let colors = result?.colors
         scan?.cancel()
         scan = Task {
-            if let corrected = try? await scanner.measure(views, height: height), !Task.isCancelled {
+            if let corrected = try? await scanner.measure(views, height: height, colors: colors), !Task.isCancelled {
                 result = corrected
             }
         }
@@ -105,6 +106,7 @@ final class BodyScanViewModel {
 
             var views: [BodyPose: BodyView] = [:]
             var height: Double?
+            var colors: BodyColors?
             for pose in BodyPose.allCases {
                 let (photo, view) = try await photograph(pose)
                 views[pose] = view
@@ -112,11 +114,12 @@ final class BodyScanViewModel {
                     guard let distance = steadyEyeDistance(at: photo) else { throw BodyScanError.hint(.faceHidden) }
                     let measured = try await scanner.height(of: view, in: photo, eyeDistance: distance)
                     height = Self.correctedHeight ?? measured
+                    colors = await scanner.colors(of: view, in: photo)
                 }
             }
             guard let height else { throw BodyScanError.implausibleHeight }
             phase = .processing
-            result = try await scanner.measure(views, height: height)
+            result = try await scanner.measure(views, height: height, colors: colors)
             phase = .done
             speaker.start("Selesai! Cek hasilnya di HP.")
         } catch is CancellationError {
