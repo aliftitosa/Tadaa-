@@ -436,6 +436,10 @@ def _say(view: View, points: np.ndarray) -> np.ndarray:
         say = 0.08 * (height > 0.06)
     if view.name == "up":
         say = np.where(height < JAW, 0.6, 0.3) * (height < 0.0)
+    if view.name == "top":                                   # the same look, once `hair.find_down` knows where it belongs
+        say = 0.5 * _step(height, 0.075, 0.105)
+    if view.name == "behind":                                # taken later, with the head held differently: only the back
+        say = _step(-points[:, 2], 0.045, 0.075) * _step(height, -0.050, -0.030)
     if view.name != "front":
         say = say * (1 - 0.95 * _step(-height, 0.050, 0.066) * _step(points[:, 2], 0.025, 0.042))
     return say

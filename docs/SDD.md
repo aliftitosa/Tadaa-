@@ -74,7 +74,7 @@ Kepala dibuat per komponen, lalu digabung: tiap komponen punya data, model, dan 
 | Muka | semua tampilan depan dan samping | permukaan dari TrueDepth, warna dari foto |
 | Mata | dekat | bola mata 3D, warna iris dari foto, kelopak dibuka mengikuti foto (`eyes.py`, notebook 15) |
 | Kelopak | dekat, merem | bentuk buka dan tutup, untuk berkedip |
-| Rambut | samping jauh, nunduk, belakang | model rambut terpisah, dipilih dan disesuaikan |
+| Rambut | semua foto, terutama samping jauh, nunduk, belakang | helai per helai: arah rambut dibaca dari foto, dijadikan medan arah 3D, lalu helai tumbuh dari kulit kepala (`hair.py`, notebook 16). Baru dicoba untuk rambut pendek |
 | Telinga | samping jauh | telinga avatar yang ditarik ke hasil scan |
 | Leher | dongak, samping | leher avatar yang ditarik ke rahang (sudah jadi) |
 

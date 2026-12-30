@@ -169,6 +169,15 @@ def attach(body: Part, points: np.ndarray, faces: np.ndarray, colours: np.ndarra
     return Part(points, faces, colours, moves, shine)
 
 
+def carry(body: Part, points: np.ndarray, weights: dict[str, float]) -> np.ndarray:
+    """Where points on the head go for one body shape. For hair, which has far too many points to keep every shape."""
+    solid = body.points[:, 1] > HEAD
+    for name, w in weights.items():
+        if name in body.moves:
+            points = points + w * _as_one(body.points[solid], body.moves[name][solid], points)
+    return points
+
+
 def _links(faces, count):
     a, b = faces[:, [0, 1, 2]].T.ravel(), faces[:, [1, 2, 0]].T.ravel()
     links = sp.coo_matrix((np.ones(len(a)), (a, b)), (count, count)).tocsr()
