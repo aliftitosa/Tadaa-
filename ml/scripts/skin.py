@@ -364,10 +364,17 @@ def _like_cheek(detail: np.ndarray, here: np.ndarray, p: np.ndarray, noise) -> n
     """New skin with the grain of this person's own cheek: the same frequencies and colours, shuffled (random phase)."""
     sheet = np.zeros((HIGH, WIDE, 3), np.float32)
     sheet.reshape(-1, 3)[here] = detail
+    tile = _tile(sheet, [here[np.argmin(np.linalg.norm(p - [side * 0.045, -0.012, 0.035], axis=1))] for side in (-1, 1)], noise)
+    row, column = here // WIDE, here % WIDE
+    scale = np.where(row < HIGH - 4096, 1 / 0.68, 1)
+    return tile[(row * scale).astype(int) % 1024, (column * scale).astype(int) % 1024]
+
+
+def _tile(sheet: np.ndarray, middles: list[int], noise) -> np.ndarray:
+    """1024 x 1024 pixels of new skin that repeats without a seam, like the skin around one of the `middles`."""
     pieces, n = [], 256
-    for side in (-1, 1):
-        k = here[np.argmin(np.linalg.norm(p - [side * 0.045, -0.012, 0.035], axis=1))]
-        row, column = divmod(k, WIDE)
+    for k in middles:
+        row, column = divmod(int(k), WIDE)
         pieces.append(sheet[row - n // 2:row + n // 2, column - n // 2:column + n // 2])
     piece = max(pieces, key=lambda x: np.abs(x).mean())         # the cheek in better focus
     limit = 3 * piece.std((0, 1))
@@ -379,10 +386,7 @@ def _like_cheek(detail: np.ndarray, here: np.ndarray, p: np.ndarray, noise) -> n
         big[:n, :n] = np.rot90(piece * window[..., None], quarter)
         shuffle = np.fft.rfft2(noise.normal(0, 1, (1024, 1024)))[..., None]
         tile += np.fft.irfft2(np.fft.rfft2(big, axes=(0, 1)) * shuffle, s=(1024, 1024), axes=(0, 1))
-    tile = (tile * piece.std() / tile.std()).astype(np.float32)
-    row, column = here // WIDE, here % WIDE
-    scale = np.where(row < HIGH - 4096, 1 / 0.68, 1)
-    return tile[(row * scale).astype(int) % 1024, (column * scale).astype(int) % 1024]
+    return (tile * piece.std() / tile.std()).astype(np.float32)
 
 
 def _blotches(noise) -> np.ndarray:
@@ -419,23 +423,23 @@ def _bleed(sheet: np.ndarray, there: np.ndarray) -> np.ndarray:
     return out
 
 
-def save(skin: Skin, folder) -> None:
+def save(skin: Skin, folder, name: str = "kulit") -> None:
     """Three pictures for the app: colour, shine, and the bumps as a normal map. And `kulit.npz` for the next notebooks."""
     from PIL import Image
-    Image.fromarray((np.clip(skin.colour, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8)).save(folder / "kulit_warna.png")
-    Image.fromarray((np.clip(skin.rough, 0, 1) * 255).round().astype(np.uint8)).save(folder / "kulit_kilap.png")
+    Image.fromarray((np.clip(skin.colour, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8)).save(folder / f"{name}_warna.png")
+    Image.fromarray((np.clip(skin.rough, 0, 1) * 255).round().astype(np.uint8)).save(folder / f"{name}_kilap.png")
     down, right = np.gradient(skin.height / FINE)
     way = np.dstack([-right, down, np.ones_like(skin.height)])
     way /= np.linalg.norm(way, axis=2, keepdims=True)
-    Image.fromarray(((way * 0.5 + 0.5) * 255).round().astype(np.uint8)).save(folder / "kulit_normal.png")
-    np.savez_compressed(folder / "kulit.npz", points=skin.points, faces=skin.faces, places=skin.places, source=skin.source, tone=skin.tone,
+    Image.fromarray(((way * 0.5 + 0.5) * 255).round().astype(np.uint8)).save(folder / f"{name}_normal.png")
+    np.savez_compressed(folder / f"{name}.npz", points=skin.points, faces=skin.faces, places=skin.places, source=skin.source, tone=skin.tone,
                         height=(skin.height * 1e6).round(1).astype(np.float16))
 
 
-def load(folder) -> Skin:
+def load(folder, name: str = "kulit") -> Skin:
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
-    data = np.load(folder / "kulit.npz")
-    colour = (np.asarray(Image.open(folder / "kulit_warna.png")).astype(np.float32) / 255) ** 2.2
-    rough = np.asarray(Image.open(folder / "kulit_kilap.png")).astype(np.float32) / 255
+    data = np.load(folder / f"{name}.npz")
+    colour = (np.asarray(Image.open(folder / f"{name}_warna.png")).astype(np.float32) / 255) ** 2.2
+    rough = np.asarray(Image.open(folder / f"{name}_kilap.png")).astype(np.float32) / 255
     return Skin(data["points"], data["faces"], data["places"], colour, rough, data["height"].astype(np.float32) / 1e6, data["source"], data["tone"])

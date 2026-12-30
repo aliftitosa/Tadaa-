@@ -75,7 +75,8 @@ Kepala dibuat per komponen, lalu digabung: tiap komponen punya data, model, dan 
 | Mata | dekat | bola mata 3D, warna iris dari foto, kelopak dibuka mengikuti foto (`eyes.py`, notebook 15) |
 | Kelopak | dekat, merem | dua blend shape per mata (`merem_*` dan `merem_*_tengah`): kelopak berputar mengitari bola mata sampai garis bulu mata di foto merem, warna kulitnya ikut foto itu (`eyelids.py`, notebook 18) |
 | Rambut | semua foto, terutama samping jauh, nunduk, belakang | helai per helai: arah rambut dibaca dari foto, dijadikan medan arah 3D, lalu helai tumbuh dari kulit kepala (`hair.py`, notebook 16). Baru dicoba untuk rambut pendek |
-| Telinga | samping jauh | telinga avatar yang ditarik ke hasil scan |
+| Alis dan kumis | dekat | helai per helai: letak, lebat dan arahnya dari foto dekat, gambar lamanya dihapus dari tekstur kulit (`brows.py`, notebook 19) |
+| Telinga | samping jauh | telinga anatomis avatar ditarik sampai peta lekukannya cocok dengan terang-gelap di foto, lalu dijahit ke kepala dan dilukis dari foto itu (`ears.py`, notebook 20) |
 | Leher | depan, samping, dongak | kepala, leher dan dada atas jadi satu permukaan rapat, ditarik ke depth tiap pose (Poisson); tekstur halusnya meneruskan pola kulit pipi (`neck.py`, notebook 17) |
 
 Mengurangi hasil yang meleset, dari yang paling dulu dikerjakan:

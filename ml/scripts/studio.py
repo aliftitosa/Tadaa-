@@ -79,7 +79,7 @@ def portrait(parts: list, strands: np.ndarray | None, degrees: float = 0, middle
              rays: int = 64, melanin: float = 4.5, red: float = 0.25, thick: float = 0.00005, backdrop=(0.42, 0.42, 0.44)) -> Image.Image:
     """`parts`: tuples (points, faces, colours, kind) with kind skin, cloth, eye or lash;
     or (points, faces, what `skin.paint` returned, "textured"). `melanin`: 0.3 blond, 1.3 brown,
-    3 or more black; `red`: the reddish kind. `degrees` turns the camera around the head."""
+    3 or more black; `red`: the reddish kind; `thick`: radius of the hairs in metres, one number or one per hair. `degrees` turns the camera around the head."""
     folder = Path(tempfile.mkdtemp())
     job = dict(parts=parts, strands=strands, degrees=degrees, middle=middle, high=high, size=size, melanin=melanin, red=red, thick=thick, backdrop=backdrop)
     # Mitsuba itself crashes now and then on hair. So it works in a program of its own, a few rays at a time: a crash costs
@@ -118,8 +118,8 @@ def _render(folder: Path, rounds: int, crashes: int, parts, strands, degrees, mi
         # A B-spline does not reach its first and last point, so these are doubled.
         curve = np.concatenate([strands[:, :1], strands, strands[:, -1:]], 1)
         t = np.concatenate([[0], np.linspace(0, 1, dots), [1]])
-        width = thick * (1 - 0.65 * np.clip(t - 0.55, 0, 1) / 0.45)
-        table = np.concatenate([curve, np.broadcast_to(width[None, :, None], curve.shape[:2] + (1,))], 2)
+        width = np.broadcast_to(thick, n)[:, None] * (1 - 0.65 * np.clip(t - 0.55, 0, 1) / 0.45)[None]
+        table = np.concatenate([curve, width[..., None]], 2)
         file = folder / "hair.txt"
         with open(file, "w") as out:
             for piece in np.array_split(table, max(1, n // 4000)):
