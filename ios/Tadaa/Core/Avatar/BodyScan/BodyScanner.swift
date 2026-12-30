@@ -88,7 +88,7 @@ actor BodyScanner {
     private func loadModel() throws -> (model: MLModel, order: [String]) {
         if let loadedModel { return loadedModel }
         let model = try ModelLoader.load("BodySilhouetteMeasurer")
-        // Notebook 11 stores the order of the 14 answers inside the model.
+        // Notebook 07 stores the order of the 14 answers inside the model.
         guard let notes = model.modelDescription.metadata[.creatorDefinedKey] as? [String: String],
               let data = notes["urutan"]?.data(using: .utf8),
               let order = try? JSONDecoder().decode([String].self, from: data)

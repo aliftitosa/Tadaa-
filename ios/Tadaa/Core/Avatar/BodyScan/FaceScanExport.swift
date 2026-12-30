@@ -5,7 +5,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Development only: the developer's own face as a file for `ml/notebooks/avatar/16_scan_muka.ipynb`.
+/// Development only: the developer's own face as a file for `ml/notebooks/avatar/13_kepala_utuh.ipynb`.
 /// Not part of release builds; there a face never leaves memory.
 struct FaceScanExport: Encodable {
     struct Side: Encodable {

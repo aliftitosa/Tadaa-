@@ -607,7 +607,7 @@ def make_innerwear(tailor, bodies=None, moves=None):
 def export_garment(make, path, tailor, model=None, moves=None):
     """Writes one garment as USDZ. `make(size, bodies, moves)` returns its parts.
     `moves`: blend shape name -> movement of every skin point, the same ones the avatar file has.
-    Without it the garment gets the 6 body shapes of notebook 03.
+    Without it the garment gets 6 simple body shapes.
     "ukuran_s" and "ukuran_xl" come on top of that (M is 0, L is half of XL)."""
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, UsdSkel, UsdUtils, Vt
 

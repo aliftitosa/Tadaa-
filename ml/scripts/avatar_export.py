@@ -1,6 +1,6 @@
 """Writes the avatar for the iPhone app (F8): the 3D body with its blend shapes, and the points the app measures.
 
-Used by `ml/notebooks/avatar/13_kirim_postur.ipynb`. The Swift side is `AvatarRig` (usdz) and `AvatarTape` (json).
+Used by `ml/notebooks/avatar/10_kirim_postur.ipynb`. The Swift side is `AvatarRig` (usdz) and `AvatarTape` (json).
 Points are in metres, y up, facing +z, feet on y = 0. Skin points come first in `base`, joints after them.
 """
 from __future__ import annotations

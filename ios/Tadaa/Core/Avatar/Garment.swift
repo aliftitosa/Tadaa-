@@ -1,7 +1,7 @@
 import Foundation
 
 /// One piece of the default wardrobe. `id` is the file name in `Resources/Avatar/Baju`,
-/// made by `ml/notebooks/avatar/14_pasang_baju.ipynb`.
+/// made by `ml/notebooks/avatar/11_pasang_baju.ipynb`.
 nonisolated struct Garment: Identifiable, Hashable, Sendable {
 
     let id: String

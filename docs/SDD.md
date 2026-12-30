@@ -61,11 +61,22 @@ ios/Tadaa/
 
 ## Avatar dari scan (F2)
 
-1. **Muka.** Tujuh tampilan: depan, ke tiap sisi 25–50° (pipi, hidung) dan sejauh mungkin di atas 60° (telinga, leher, bentuk kepala), dongak (bawah dagu), nunduk (ubun-ubun). Belakang kepala diambil dari foto badan tahap belakang. Tiap tampilan menyimpan foto utuh dan gambar kedalaman TrueDepth. Saat menyamping ARKit bisa kehilangan muka; foto tetap diambil kalau tengokan terakhirnya sudah lewat 45°. Tiap tampilan diambil setelah pas selama sekitar 0,8 detik. Hasilnya 1.220 titik ARKit dan foto-foto kepala, hanya di memori. Garis panduannya digambar `ScanGuide`; garis badannya dibuat `ml/scripts/turn_guide.py`.
+1. **Muka.** Sepuluh tampilan: depan, ke tiap sisi 25–50° (pipi, hidung) dan sejauh mungkin di atas 60° (telinga, leher, bentuk kepala), dongak (bawah dagu), nunduk (ubun-ubun), dekat sekitar 25 cm (iris, tekstur kulit), merem (kelopak), dan HP dibawa ke belakang kepala (rambut belakang). Tiga yang terakhir tambahan: dilewat setelah 30 detik. Selama tahap ini posisi HP ikut dilacak (`isWorldTrackingEnabled`), supaya foto belakang bisa disejajarkan dengan muka; di tahap badan dimatikan. Foto badan tahap belakang jadi cadangan. Tiap tampilan menyimpan foto utuh dan gambar kedalaman TrueDepth. Saat menyamping ARKit bisa kehilangan muka; foto tetap diambil kalau tengokan terakhirnya sudah lewat 45°. Tiap tampilan diambil setelah pas selama sekitar 0,8 detik. Hasilnya 1.220 titik ARKit dan foto-foto kepala, hanya di memori. Garis panduannya digambar `ScanGuide`; garis badannya dibuat `ml/scripts/turn_guide.py`.
 2. **Badan.** Empat foto (depan, kanan, belakang, kiri) jadi siluet, lalu `BodySilhouetteMeasurer` menebak ukuran.
 3. **Fitting.** `AvatarFitter` mencari bentuk avatar yang ukurannya sama dan garis sampingnya cocok.
 4. **Warna.** `BodyColors` membaca kulit dan rambut dari foto depan.
-5. **Tempel muka** (notebook 17). Titik ARKit dipetakan ke kepala avatar, dan foto muka dipindah ke tekstur kulit.
+5. **Kepala** (notebook 13 dan 14). Gambar kedalaman tiap tampilan disejajarkan dan digabung jadi satu permukaan, bagian yang tidak terlihat dan leher diisi dari avatar, lalu kepala disambung ke badan.
+
+Kepala dibuat per komponen, lalu digabung: tiap komponen punya data, model, dan pemeriksaan sendiri.
+
+| Komponen | Data dari scan | Cara membuat |
+| --- | --- | --- |
+| Muka | semua tampilan depan dan samping | permukaan dari TrueDepth, warna dari foto |
+| Mata | dekat | bola mata 3D, warna iris dari foto |
+| Kelopak | dekat, merem | bentuk buka dan tutup, untuk berkedip |
+| Rambut | samping jauh, nunduk, belakang | model rambut terpisah, dipilih dan disesuaikan |
+| Telinga | samping jauh | telinga avatar yang ditarik ke hasil scan |
+| Leher | dongak, samping | leher avatar yang ditarik ke rahang (sudah jadi) |
 
 Mengurangi hasil yang meleset, dari yang paling dulu dikerjakan:
 

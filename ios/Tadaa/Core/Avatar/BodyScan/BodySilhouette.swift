@@ -3,7 +3,7 @@ import CoreVideo
 import Foundation
 
 /// A body outline in the exact format the model was trained on.
-/// Same steps as `rapikan` in `ml/notebooks/avatar/06_bersihkan_data.ipynb`; change both together.
+/// Same steps as `rapikan` in `ml/notebooks/avatar/03_bersihkan_data.ipynb`; change both together.
 nonisolated struct BodySilhouette: Sendable {
 
     static let width = 224

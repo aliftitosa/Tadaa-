@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Observation
+import simd
 
 /// F8 – hands-free body scan: put the phone down, step back, turn around. No buttons, nothing to type.
 @Observable
@@ -89,7 +90,7 @@ final class BodyScanViewModel {
         camera.readsFace = false
         phase = .starting
         speaker.prepare()
-        camera.start()
+        camera.start(followsPhone: face == nil)
         runCameraLoop()
         scan = Task { await runScan() }
     }
@@ -147,6 +148,8 @@ final class BodyScanViewModel {
                 speaker.start("Tadaa! Udah jadi. Cek hasilnya di HP.")
                 return
             }
+            camera.start(followsPhone: false)
+            eyeDistances = []
             phase = .introducingBody
             try await speaker.say("Mukanya beres! Sekarang badan. Sandarin HP-nya, terus mundur sampai kakimu kelihatan.")
 
@@ -182,7 +185,7 @@ final class BodyScanViewModel {
         }
     }
 
-    /// Front, then twice to each side. Takes each look by itself once it has been held still for a moment.
+    /// All looks at the head, one after the other. Takes each by itself once it has been held still for a moment.
     private func scanFace() async throws -> FaceScan {
         camera.readsFace = true
         lastSeen = nil
@@ -191,7 +194,7 @@ final class BodyScanViewModel {
         for pose in FacePose.allCases {
             let left = shots[.left]?.turn
             let side: Double? = switch pose {
-            case .front, .left, .up, .down: nil
+            case .front, .left, .up, .down, .near, .closed, .behind: nil
             case .leftFar: left
             case .right, .rightFar: left.map { -$0 }
             }
@@ -202,26 +205,36 @@ final class BodyScanViewModel {
         return scan
     }
 
-    private func lookAtFace(_ pose: FacePose, side: Double?) async throws -> FaceShot {
+    /// `nil` when an extra look did not succeed in time.
+    private func lookAtFace(_ pose: FacePose, side: Double?) async throws -> FaceShot? {
         let clock = ContinuousClock()
         faceProgress = 0
         phase = .face(pose, pose == .front ? .noFace : .turnMore)
         speaker.start(pose.instruction)
 
-        var lastSpoken = clock.now
+        let begin = clock.now
+        let pause: Duration = pose == .behind ? .seconds(9) : .seconds(4)       // the arm needs time to get there
+        var lastSpoken = begin
         var candidate: FaceHint?
         var badChecks = 0
         var goodChecks = 0
         var checked = 0.0
         let needed = pose.isBlind ? 10 : 8
         var lastAngle = 0.0
+        var lastView: SIMD3<Float>?
         while true {
             try await Task.sleep(for: .milliseconds(100))
+            if pose.isExtra, goodChecks == 0, clock.now - begin > .seconds(30) {
+                try await speaker.say("Nggak apa-apa, yang ini dilewat dulu")
+                return nil
+            }
             guard let photo = latest, photo.frame.timestamp != checked else { continue }
             checked = photo.frame.timestamp
 
             if let face = photo.frame.face { lastSeen = face }
-            var found = FaceHint.check(photo.frame.face, box: photo.faceBox, pose: pose, side: side)
+            var found = pose == .behind
+                ? FaceHint.checkBehind(photo, isBehind: isBehind(photo))
+                : FaceHint.check(photo.frame.face, box: photo.faceBox, pose: pose, side: side)
             // Turned away ARKit loses the face. If it was well on its way there, that is exactly what we want.
             if photo.frame.face == nil, let lastSeen, wasNearlyThere(lastSeen, pose: pose, side: side) { found = nil }
             // The photo waits until the head stops moving: the depth image is a blink older than the photo, and while
@@ -231,13 +244,19 @@ final class BodyScanViewModel {
                 if abs(angle - lastAngle) > 2.5 { found = .turnMore }
                 lastAngle = angle
             }
+            if pose == .behind {
+                let back = photo.frame.transform.columns.2
+                let view = SIMD3<Float>(back.x, back.y, back.z)
+                if found == nil, let lastView, simd_distance(view, lastView) > 0.04 { found = .holdStill }
+                lastView = view
+            }
             guard let hint = found else {
                 badChecks = 0
                 goodChecks += 1
                 faceProgress = Double(goodChecks) / Double(needed)
                 phase = .face(pose, nil)
                 if pose.isBlind, goodChecks == 2 { speaker.start("Tahan, ya") }     // the screen is out of sight
-                if goodChecks >= needed, let shot = FaceShot(photo: photo, lastSeen: lastSeen) { return shot }
+                if goodChecks >= needed, let shot = FaceShot(photo: photo, pose: pose, lastSeen: lastSeen) { return shot }
                 continue
             }
 
@@ -250,11 +269,23 @@ final class BodyScanViewModel {
             goodChecks = 0
             faceProgress = 0
             phase = .face(pose, hint)
-            if !speaker.isSpeaking, clock.now - lastSpoken > .seconds(4) {
+            if !speaker.isSpeaking, clock.now - lastSpoken > pause {
                 speaker.start(hint.message)
                 lastSpoken = clock.now
             }
         }
+    }
+
+    /// Seen from the head as it was last known: is the phone on the side of the hair? `nil` when that cannot be known.
+    private func isBehind(_ photo: BodyPhoto) -> Bool? {
+        guard camera.followsPhone, let head = lastSeen?.transform else { return nil }
+        let away = photo.frame.transform.columns.3 - head.columns.3
+        let nose = head.columns.2
+        let direction = SIMD2<Float>(away.x, away.z)
+        let forward = SIMD2<Float>(nose.x, nose.z)
+        let size = simd_length(direction) * simd_length(forward)
+        guard size > 0.001 else { return nil }
+        return simd_dot(direction, forward) / size < -0.5
     }
 
     private func wasNearlyThere(_ face: FaceReading, pose: FacePose, side: Double?) -> Bool {

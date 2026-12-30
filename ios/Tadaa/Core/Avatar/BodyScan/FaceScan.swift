@@ -18,6 +18,7 @@ nonisolated struct FaceReading: Sendable {
     let nod: Double
     /// Mouth closed and eyes open.
     let isCalm: Bool
+    let areEyesClosed: Bool
     /// Where the head is in ARKit's world.
     let transform: simd_float4x4
 }
@@ -35,12 +36,12 @@ nonisolated struct FaceShot: @unchecked Sendable {
     /// Distances from the TrueDepth sensor: the real shape of the head, not only of the face.
     let depth: DepthPicture?
 
-    init?(photo: BodyPhoto, lastSeen: FaceReading?) {
+    init?(photo: BodyPhoto, pose: FacePose, lastSeen: FaceReading?) {
         guard let known = photo.frame.face ?? lastSeen else { return nil }
         image = photo.image
         imagePoints = photo.facePoints ?? []
         points = photo.frame.face?.points ?? []
-        turn = known.turn
+        turn = pose == .behind ? pose.turn : known.turn
         transform = known.transform
         depth = photo.depthPicture()
     }

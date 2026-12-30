@@ -50,7 +50,7 @@ nonisolated struct BodyShape: Codable, Equatable, Sendable {
         let up: String
     }
 
-    /// One axis per value, in the order of `values`. Names come from notebook 13.
+    /// One axis per value, in the order of `values`. Names come from notebook 10.
     static let axes: [Axis] = [
         Axis(down: "pendek", up: "tinggi"),
         Axis(down: "kurus", up: "berisi"),

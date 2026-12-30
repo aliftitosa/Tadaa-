@@ -2,7 +2,7 @@ import Foundation
 
 /// Finds the body shape that measures the same as the target and, after a scan, stands the same way
 /// (Levenberg–Marquardt, usually 5 to 15 steps).
-/// Same goal as `cocokkan_postur` in `ml/notebooks/avatar/12_postur.ipynb`.
+/// Same goal as `cocokkan_postur` in `ml/notebooks/avatar/09_postur.ipynb`.
 nonisolated struct AvatarFitter: Sendable {
 
     let tape: AvatarTape

@@ -1,4 +1,4 @@
-"""Builds the user's real head from the depth sensor (F2). Used by `ml/notebooks/avatar/18_kepala_dari_sensor.ipynb`.
+"""Builds the user's real head from the depth sensor (F2). Used by `ml/notebooks/avatar/13_kepala_utuh.ipynb`.
 
 Five looks at the head (`muka.json` from the app) are lined up and merged into one surface with the colours of the photos.
 Everything is in "head space": metres, seen from the middle of the head, x to the user's own left, y up, z out of the face.
@@ -331,6 +331,7 @@ class Surface:
     faces: np.ndarray
     normals: np.ndarray
     colours: np.ndarray | None = None   # linear light
+    tone: np.ndarray | None = None      # the colour of this person's skin
 
 
 def merge(views: list[View], cube: float = 0.002) -> Surface:
@@ -343,26 +344,48 @@ def merge(views: list[View], cube: float = 0.002) -> Surface:
     return _finish(*_zero_surface(distance, seen), space)
 
 
+def below_jaw(points: np.ndarray) -> np.ndarray:
+    """Metres below the jaw line, which runs from the chin up to the ear lobes and on to the nape. Negative on the head.
+    Behind the chin it rises: the skin there is pulled in when the head is lifted for the scan, so it counts as neck."""
+    line = np.interp(points[:, 2], [-0.10, -0.06, -0.025, 0.0, 0.04, 0.05, 0.058], [-0.040, -0.042, -0.046, -0.058, -0.064, -0.074, -0.095])
+    return line - points[:, 1]
+
+
 def complete(views: list[View], head: np.ndarray, faces: np.ndarray, cube: float = 0.002) -> Surface:
-    """Like `merge`, but closed: where no look has seen anything, the avatar's own head and neck fill in.
+    """Like `merge`, but closed: where no look has seen anything, the avatar's own head fills in. The neck is always the
+    avatar's, pulled smoothly to the jaw (Laplacian deformation): a scanned neck is twisted, folded and half collar.
 
     `head`, `faces`: the avatar's skin around the head, already moved into head space by `into_head_space`.
     """
     space = _Space(cube)
     distance, trust = space.measure(views)
-    height = space.grid[:, 1].reshape(space.shape)
-    trust = trust * np.clip((height - COLLAR) / 0.03, 0, 1)             # below that it is mostly shirt
+    trust = trust * (1 - _step(below_jaw(space.grid), -0.004, 0.005)).reshape(space.shape)
 
     guess = _stretch(merge(views, 0.003), head, faces)
-    away = _signed_distance(space.grid, guess, faces).reshape(space.shape)
-    prior = np.clip(away / space.band, -1, 1)
-    # Folds of the neck and the slope of the shoulders differ in every look; the avatar's neck keeps them in line.
-    own = _signed_distance(space.grid, head, faces).reshape(space.shape)
-    trust = trust * np.where(height < NECK, np.clip((0.014 - own) / 0.006, 0, 1), 1)
+    prior = np.clip(_signed_distance(space.grid, guess, faces) / space.band, -1, 1).reshape(space.shape)
     weight = _soft(trust)
     total = _soft(np.where(trust > 0, distance, 0) * trust) + 0.15 * prior
     distance = total / (weight + 0.15)
-    return _finish(*_zero_surface(distance, np.ones(space.shape, bool)), space)
+    surface = _finish(*_zero_surface(distance, np.ones(space.shape, bool)), space)
+
+    # The place where scan and avatar meet, and the skin of the face, get an extra round of smoothing.
+    spread = _neighbours(surface.faces, len(surface.points))
+    depth = below_jaw(surface.points)
+    soft = np.exp(-((depth - 0.003) / 0.012) ** 2)
+    soft = np.maximum(soft, 0.35 * (depth < 0.003) * (surface.points[:, 1] < 0.03) * (surface.points[:, 2] > -0.02)
+                      * (np.abs(surface.points[:, 0]) > 0.034))
+    neck = _step(depth, 0.0, 0.012) * _step(surface.points[:, 1], -0.128, -0.112)
+    soft = np.maximum(soft, neck)
+    for _ in range(160):                                    # in pairs, so that the neck does not get thinner (Taubin)
+        surface.points = surface.points + 0.60 * soft[:, None] * (spread @ surface.points - surface.points)
+        surface.points = surface.points - 0.61 * soft[:, None] * (spread @ surface.points - surface.points)
+    surface.normals = _normals(surface.points, surface.faces)
+    return surface
+
+
+def _step(x, low, high):
+    x = np.clip((x - low) / (high - low), 0, 1)
+    return x * x * (3 - 2 * x)
 
 
 class _Space:
@@ -457,13 +480,18 @@ def _stretch(scan: Surface, head: np.ndarray, faces: np.ndarray) -> np.ndarray:
         hit = (far < 0.0035) & (cost < best)
         best[hit], move[hit], sure[hit] = cost[hit], step, 1
     sure *= (head[:, 1] > COLLAR + 0.01) & (np.abs(head[:, 0]) < 0.075 + 0.04 * (head[:, 1] > 0.03))    # not the ears
-    sure *= (head[:, 1] > NECK) | (np.abs(move) < 0.012)    # folds and shoulder muscles are not the neck
+    # The neck only follows. Under the chin the scan is pulled in (most in the middle), so there it counts only in part:
+    # that keeps the edge of the jaw and closes the hollow behind the chin.
+    below = below_jaw(head)
+    under = (below > 0) & (below < 0.035) & (head[:, 2] > -0.005)
+    move = move * np.where(under, 0.5 + 0.38 * np.clip(np.abs(head[:, 0]) / 0.03, 0, 1), 1)
+    sure *= np.where(under, 0.6, below <= 0)
     n = len(head)
     smooth = sp.eye(n) - _neighbours(faces, n)
     used = np.zeros(n, bool)
     used[faces] = True
     # The bottom of the neck stays where it is, there the body takes over.
-    fixed = np.clip((COLLAR - 0.01 - head[:, 1]) / 0.02, 0, 1)
+    fixed = np.clip((-0.105 - head[:, 1]) / 0.02, 0, 1)
     system = sp.diags(sure + 5 * fixed + 1e-4 + ~used) + 30 * smooth.T @ smooth
     return head + normals * splu(system.tocsc()).solve(sure * move)[:, None]
 
@@ -606,11 +634,16 @@ def colour(surface: Surface, views: list[View]) -> None:
         around, amount = spread @ around, spread @ amount
     around = around / np.maximum(amount, 1e-9)
     nape = np.interp(points[:, 2], [-0.08, -0.03], [NAPE, 0.01])        # rises towards the ears
+    nape = nape + 0.004 * _noise(points, (0.004, 0.02, 0.004), 5) + 0.002 * _noise(points, (0.0012, 0.02, 0.0012), 6)
     warm = result[:, 0] / np.maximum(result[:, 2], 1e-4)        # skin is far more red than blue, shiny hair is not
     hair = np.where(known & (amount > 0.05), (around < 0.075) | ((warm < 1.8) & (points[:, 1] > 0.03) & (around < 0.12)) | ((warm < 1.8) & (points[:, 1] > 0.075)), points[:, 1] > nape)
     hair &= points[:, 1] > np.minimum(nape, -0.015) - 0.01
     hair &= ~((points[:, 2] > 0.02) & (points[:, 1] < 0.056))   # brows, eyes, beard
     hair &= ~(known & (warm > 2.2) & (light > 0.02))            # shadows on skin, and the short hair at the temples
+    share = hair.astype(float)
+    for _ in range(12):
+        share = spread @ share
+    hair = share > 0.5                                          # no single specks
 
     # Light on dark hair turns grey-blue and changes with every step, so it is toned down.
     strands = hair & known
@@ -618,7 +651,7 @@ def colour(surface: Surface, views: list[View]) -> None:
     top = usual * 1.4
     calm = np.where(light > top, top + usual * 1.2 * np.tanh((light - top) / (usual * 4)), light)
     tone = np.median(result[strands] / np.maximum(light[strands], 1e-4)[:, None], axis=0)
-    tone = tone * 0.75 + 0.25
+    tone = tone * 0.25 + 0.75 * np.array([1.12, 0.96, 0.90])    # the sky and the screen make dark hair blue
     result[hair] = calm[hair, None] * tone
 
     # Hair nobody has seen gets made-up strands and curls, as strong as the ones that were seen, and fades in at the edge.
@@ -641,22 +674,55 @@ def colour(surface: Surface, views: list[View]) -> None:
     points = points + surface.normals * (1.3 * bump * curl * fade)[:, None]
     surface.points, surface.normals = points, _normals(points, surface.faces)
 
-    # Skin nobody has seen, such as the back of the neck, flows on smoothly from the skin around it.
-    open_skin = ~hair & ~known
-    good = ~hair & known & (points[:, 1] < -0.03) & (light > 0.06)
-    result[open_skin] = np.median(result[good], axis=0)
-    fade = open_skin.astype(float)
-    for _ in range(10):
-        fade = spread @ np.maximum(fade, open_skin)
-    wide = np.where(hair[:, None], np.median(result[good], axis=0), result)
-    for _ in range(400):
-        wide = np.where(open_skin[:, None], spread @ wide, wide)
-    calm = wide
-    for _ in range(12):
-        calm = spread @ calm
-    fade = (fade * ~hair)[:, None]
-    result = result * (1 - fade) + calm * fade
+    # The skin tone of this person: from the whole face, without shine, brows, lips and shadows.
+    depth = below_jaw(points)
+    face = ~hair & known & (depth < -0.01) & (points[:, 2] > 0.0) & (points[:, 1] < 0.04)
+    low, high = np.percentile(light[face], [35, 75])
+    tone = np.median(result[face & (light > low) & (light < high)], axis=0)
+
+    # Slow changes in brightness on the lower face are light, not skin. Half of them are taken out.
+    skin = (~hair & known).astype(float)
+    slow, amount = np.log(np.maximum(result, 1e-4)) * skin[:, None], skin.copy()
+    for _ in range(260):
+        slow, amount = spread @ slow, spread @ amount
+    slow = slow / np.maximum(amount, 1e-6)[:, None]
+    even = np.log(np.maximum(result, 1e-4)) - 0.55 * (slow - np.log(tone)) * (~hair)[:, None]
+
+    # The neck is blended like a retouched photo (Poisson): the fine detail of the photos on a tone that runs evenly from
+    # the jaw to the body. So no shadow, stain or change of exposure gets through, and there is no line at the jaw.
+    neck = (~hair & ((depth > 0.0) | ~known)) | (depth > 0.02)
+    cheek = ~hair & known & (depth > -0.05) & (depth < -0.012) & (np.abs(points[:, 0]) > 0.03) & (points[:, 2] > 0.0)
+    hue = np.median(even[cheek], axis=0) - np.log(tone)         # same brightness, but the hue of the cheeks above it
+    tone = tone * np.exp(hue - hue @ [0.3, 0.59, 0.11])
+    detail = np.log(np.maximum(result, 1e-4))
+    near = detail.copy()
+    for _ in range(14):
+        near = spread @ near
+    seen = _step(best, 0.08, 0.3) * known * (depth < 0.055)
+    fine = np.clip((detail - near).mean(1), -0.07, 0.07) * seen
+    fine = fine + (1 - seen) * 0.03 * _noise(points, (0.0014, 0.0014, 0.0014), 3)
+    base = np.where(neck[:, None], np.log(tone), even)
+    border = neck & (depth < 0.02)
+    held = ~neck & ~hair
+    fixed = np.log(tone) * np.ones((len(points), 3))
+    for _ in range(700):                                        # heat spreads from the jaw down and cools to the body tone
+        base = np.where(neck[:, None], spread @ np.where(hair[:, None], fixed, base), base)
+        cool = np.clip(depth / 0.035, 0, 1)[:, None] * 0.02
+        base = np.where(neck[:, None], base * (1 - cool) + np.log(tone) * cool, base)
+    shade = -0.16 * np.exp(-((depth - 0.012) / 0.014) ** 2) * (points[:, 2] > -0.03) * np.clip(-surface.normals[:, 1] + 0.2, 0, 1)
+    skin_now = np.where(neck[:, None], base + (fine + shade)[:, None], even)
+    result = np.where(hair[:, None], result, np.exp(skin_now))
+    share = hair.astype(float)
+    for _ in range(5):
+        share = spread @ share
+    edge = (4 * share * (1 - share))[:, None]                   # hair does not begin like a cap
+    for _ in range(5):
+        result = result + 0.8 * edge * (spread @ result - result)
+    for _ in range(4):                                          # the last trace of the border
+        line = np.exp(-(depth / 0.004) ** 2) * ~hair * 0.5
+        result = result + line[:, None] * (spread @ result - result)
     surface.colours = np.clip(result, 0, 1)
+    surface.tone = tone
 
 
 def _noise(points: np.ndarray, size: tuple, seed: int) -> np.ndarray:

@@ -2,7 +2,7 @@
 
 Pieces come from the MakeHuman system assets (CC0). They were modelled on the same base mesh as Anny, and every
 vertex of a piece is tied to three vertices of that mesh, so the pieces follow the avatar's blend shapes.
-Used by `ml/notebooks/avatar/15_kulit_dan_rambut.ipynb`. Points are in metres, y up, facing +z.
+Used by `ml/notebooks/avatar/12_kulit_dan_rambut.ipynb`. Points are in metres, y up, facing +z.
 """
 from __future__ import annotations
 

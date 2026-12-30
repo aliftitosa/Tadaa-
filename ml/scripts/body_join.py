@@ -1,4 +1,4 @@
-"""Puts the scanned head on the avatar's body (F2). Used by `ml/notebooks/avatar/20_kepala_ke_badan.ipynb`.
+"""Puts the scanned head on the avatar's body (F2). Used by `ml/notebooks/avatar/14_kepala_ke_badan.ipynb`.
 
 Points are in metres in the space of the avatar: y up, facing +z, feet on y = 0. Colours are linear light.
 """
@@ -84,6 +84,18 @@ def brighten(colours: np.ndarray, skin: np.ndarray, wanted: float) -> float:
     return wanted ** 2.2 / float(skin @ [0.3, 0.59, 0.11])
 
 
+def white_balance(skin: np.ndarray, hue: float = 19.0, most: float = 0.18) -> np.ndarray:
+    """Lamps and walls colour a photo. Skin of every shade, dark or light, has nearly the same hue, so it tells how much
+    red, green and blue have to change. Returns the three factors; brightness stays."""
+    def off(green):
+        seen = (skin * [1, green, 1]) ** (1 / 2.2)
+        low, high = seen.min(), seen.max()
+        return 60 * (seen[1] - seen[2]) / max(high - low, 1e-6) - hue
+    tries = np.linspace(1 - most, 1 + most, 73)
+    factors = np.array([1, tries[np.argmin([abs(off(g)) for g in tries])], 1.0])
+    return factors * (skin @ [0.3, 0.59, 0.11]) / ((skin * factors) @ [0.3, 0.59, 0.11])
+
+
 def paint_body(body: Part, skin: np.ndarray) -> None:
     """Gives the body the colour of the scanned skin and keeps its own fine grain."""
     grain = body.colours @ [0.3, 0.59, 0.11]
@@ -102,21 +114,20 @@ def join(body: Part, points: np.ndarray, faces: np.ndarray, colours: np.ndarray)
     share /= share.sum(1, keepdims=True)
     on_body = lambda values: np.einsum("nk,nkx->nx", share, values[near])
 
-    # What sticks out of the neck there is shoulder muscle or collar, so it is pulled back to the neck of the body.
-    stray = _step(far[:, 0], 0.006, 0.016) * (1 - _step(points[:, 1], SEAM_HIGH + 0.005, SEAM_HIGH + 0.03))
-    spread = _links(faces, len(points))
-    stray = np.where(points[:, 2] > middle[1] + 0.045, 0, stray)        # but not the chin
-    for _ in range(15):
-        stray = np.maximum(stray, spread @ stray)
-    for _ in range(10):
-        stray = spread @ stray
-    blend = (_step(points[:, 1], SEAM_LOW, SEAM_HIGH) * (1 - stray))[:, None]
-    points = on_body(body.points) * (1 - blend) + points * blend
+    # The neck of the head already is the neck of the avatar; only the last centimetres take over its exact shape and grain.
+    blend = _step(points[:, 1], SEAM_LOW, SEAM_HIGH)[:, None]
+    facing = _normals(body)
+    away = np.einsum("nkx,nkx->nk", points[:, None] - body.points[near], facing[near])
+    onto = points - np.einsum("nk,nk,nkx->nx", share, away, facing[near])           # straight onto the skin, no steps
+    points = onto * (1 - blend) + points * blend
     colours = on_body(body.colours) * (1 - blend) + colours * blend
 
-    for _ in range(8):                                      # evens out the change from one to the other
-        soft = (blend * (1 - blend) * 4).clip(0, 1) * (points[:, 1] < HEAD)[:, None]
-        points = points + soft * (spread @ points - points)
+    # The edge between both is evened out, in pairs so that nothing gets thinner.
+    spread = _links(faces, len(points))
+    soft = (np.exp(-((points[:, 1] - SEAM_HIGH) / 0.02) ** 2) * _step(points[:, 1], SEAM_LOW, SEAM_LOW + 0.012))[:, None]
+    for _ in range(60):
+        points = points + 0.60 * soft * (spread @ points - points)
+        points = points - 0.61 * soft * (spread @ points - points)
 
     keep = (points[:, 1] > SEAM_LOW - 0.004) & ((points[:, 1] > SEAM_HIGH) | (reach(points) < 0.085))
     head = _cut(Part(points, faces, colours), keep)
@@ -135,6 +146,18 @@ def join(body: Part, points: np.ndarray, faces: np.ndarray, colours: np.ndarray)
 
     body = _cut(body, ~((body.points[:, 1] > SEAM_LOW + 0.012) & (reach(body.points) < 0.12)))
     return body, head
+
+
+def _normals(part: Part) -> np.ndarray:
+    """Which way the skin faces; points that were split for the texture count as one."""
+    corner = part.points[part.faces]
+    face = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
+    _, same = np.unique(part.points.round(5), axis=0, return_inverse=True)
+    same = same.ravel()
+    normals = np.zeros((same.max() + 1, 3))
+    for k in range(3):
+        np.add.at(normals, same[part.faces[:, k]], face)
+    return (normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12))[same]
 
 
 def _links(faces, count):

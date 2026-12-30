@@ -42,7 +42,7 @@ nonisolated struct NamedAvatarColor: Identifiable, Sendable {
 }
 
 /// One hairstyle. `id` is the file name in `Resources/Avatar/Tampilan`, made by
-/// `ml/notebooks/avatar/15_kulit_dan_rambut.ipynb` from the MakeHuman system assets (CC0).
+/// `ml/notebooks/avatar/12_kulit_dan_rambut.ipynb` from the MakeHuman system assets (CC0).
 nonisolated struct Hairstyle: Identifiable, Hashable, Sendable {
     let id: String
     let title: String

@@ -15,7 +15,10 @@ Kalimat tanpa file dibacakan suara bawaan iPhone. File boleh diganti rekaman sen
 | Sip, gantian tengok kanan | `suara_sip_gantian_tengok_kanan.m4a` |
 | Terus lagi, sampai mukamu nyamping | `suara_terus_lagi_sampai_mukamu_nyamping.m4a` |
 | Balik lihat depan, terus dongak pelan-pelan | `suara_balik_lihat_depan_terus_dongak_pelan_pelan.m4a` |
-| Terakhir, nunduk sampai ubun-ubunmu kelihatan | `suara_terakhir_nunduk_sampai_ubun_ubunmu_kelihatan.m4a` |
+| Sekarang nunduk, sampai ubun-ubunmu kelihatan | `suara_sekarang_nunduk_sampai_ubun_ubunmu_kelihatan.m4a` |
+| Balik lihat depan, terus deketin HP-nya sampai mukamu penuh di garis | `suara_balik_lihat_depan_terus_deketin_hp_nya_sampai_mukamu_penuh_di_garis.m4a` |
+| Tahan di situ, terus merem sebentar | `suara_tahan_di_situ_terus_merem_sebentar.m4a` |
+| Sip, buka matamu. Terakhir, pegang HP-nya di belakang kepala, layarnya ngadep ke rambut | `suara_sip_buka_matamu_terakhir_pegang_hp_nya_di_belakang_kepala_layarnya_ngadep_ke_rambut.m4a` |
 | Mukanya beres! Sekarang badan. Sandarin HP-nya, terus mundur sampai kakimu kelihatan. | `suara_mukanya_beres_sekarang_badan_sandarin_hp_nya_terus_mundur_sampai_kakimu_kelihatan.m4a` |
 | Tangannya buka dikit | `suara_tangannya_buka_dikit.m4a` |
 | Putar badan ke kiri, tangannya turunin | `suara_putar_badan_ke_kiri_tangannya_turunin.m4a` |
@@ -39,6 +42,10 @@ Kalimat tanpa file dibacakan suara bawaan iPhone. File boleh diganti rekaman sen
 | Dikit lagi | `suara_dikit_lagi.m4a` |
 | Eh, kelewatan. Balik dikit | `suara_eh_kelewatan_balik_dikit.m4a` |
 | Eh, ke arah satunya | `suara_eh_ke_arah_satunya.m4a` |
+| Merem dulu, ya | `suara_merem_dulu_ya.m4a` |
+| Terus, sampai ke belakang kepala | `suara_terus_sampai_ke_belakang_kepala.m4a` |
+| Jauhin dikit, biar belakang kepalamu kelihatan semua | `suara_jauhin_dikit_biar_belakang_kepalamu_kelihatan_semua.m4a` |
+| Nggak apa-apa, yang ini dilewat dulu | `suara_nggak_apa_apa_yang_ini_dilewat_dulu.m4a` |
 | Berdiri di depan HP, ya | `suara_berdiri_di_depan_hp_ya.m4a` |
 | Sendirian dulu, ya | `suara_sendirian_dulu_ya.m4a` |
 | Mundur lagi, kakimu belum kelihatan | `suara_mundur_lagi_kakimu_belum_kelihatan.m4a` |

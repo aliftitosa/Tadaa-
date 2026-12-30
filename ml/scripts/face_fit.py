@@ -1,4 +1,4 @@
-"""Puts the user's own face on the avatar (F2). Used by `ml/notebooks/avatar/17_tempel_muka.ipynb`.
+"""Puts the user's own face on the avatar (F2). Used by `ml/notebooks/avatar/13_kepala_utuh.ipynb`.
 
 ARKit describes every face with the same 1220 points. Here that mask is fitted onto the avatar's head once; after that
 every point of the avatar's face knows its place on the mask, so any scanned face can be copied over.
@@ -292,7 +292,7 @@ def face_texture(where: TextureMap, face: FaceMap, scanned: np.ndarray, photos: 
     """The skin texture with the photographed face in it, plus the colour of the skin (linear light).
 
     `photos`: the front photo first; each with the places of the 1220 mask points in it, 0...1.
-    `standard`: the texture of notebook 15, already divided by its own skin colour.
+    `standard`: the texture of notebook 12, already divided by its own skin colour.
     """
     faces = face.mask_faces
     solid = np.linalg.norm(np.cross(scanned[faces[:, 1]] - scanned[faces[:, 0]], scanned[faces[:, 2]] - scanned[faces[:, 0]]), axis=1)

@@ -7,6 +7,8 @@ struct ScanGuide: View {
 
     var body: some View {
         switch model.phase {
+        case .face(.behind, let hint):
+            BehindGuide(isGood: hint == nil, progress: model.faceProgress)
         case .face(let pose, let hint):
             FaceGuide(pose: pose, isGood: hint == nil, progress: model.faceProgress)
         case .introducingBody:
@@ -81,16 +83,20 @@ private struct FaceGuide: View {
     var body: some View {
         Rehearsal(isMoving: pose != .front && !isGood) { share in
             Canvas { context, size in
-                draw(in: &context, size: size, nod: pose.nod * share * .pi / 180, turn: (pose.guideStart + (pose.turn - pose.guideStart) * share) * .pi / 180)
+                draw(in: &context, size: size, share: share)
             }
         }
         .id(pose)
         .accessibilityHidden(true)
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, nod: Double, turn: Double) {
+    private func draw(in context: inout GraphicsContext, size: CGSize, share: Double) {
+        let nod: Double = pose.nod * share * .pi / 180
+        let turn: Double = (pose.guideStart + (pose.turn - pose.guideStart) * share) * .pi / 180
+        let zoom: Double = pose == .near ? 1 + 0.55 * share : pose == .closed ? 1.55 : 1
+        let lids: Double = pose == .closed ? 0.08 - 0.15 * share : 0.08        // eyelids that sink
         let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-        let radiusY = size.height * 0.23            // the check in `FaceHint` expects this size
+        let radiusY = size.height * CGFloat(0.23 * zoom)        // the check in `FaceHint` expects this size
         let radiusX = radiusY * 0.74
         let outerX = radiusX * CGFloat(1 + 0.25 * sin(turn) * sin(turn))        // a head is deeper than it is wide
         let color = isGood ? Color.tdLime : Color.tdLilac
@@ -124,7 +130,7 @@ private struct FaceGuide: View {
         })
         let eyes = [-0.75, 0.25].map { (from: Double) -> Path in
             line(steps.map { step in
-                let arch: Double = 0.08 * sin(Double.pi * step)
+                let arch: Double = lids * sin(Double.pi * step)
                 return place(side: from + 0.5 * step, up: 0.16 + arch)
             })
         }
@@ -175,6 +181,70 @@ private struct FaceGuide: View {
                 with: .color(color), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)
             )
         }
+
+        if progress > 0 {
+            context.stroke(
+                head.trimmedPath(from: 0, to: min(1, progress)), with: .color(Color.tdLime),
+                style: StrokeStyle(lineWidth: 7, lineCap: .round)
+            )
+        }
+    }
+}
+
+// MARK: - Behind the head
+
+/// Seen from above: a dotted head, and the phone that travels around it to the back.
+private struct BehindGuide: View {
+    let isGood: Bool
+    let progress: Double
+
+    var body: some View {
+        Rehearsal(isMoving: !isGood) { share in
+            Canvas { context, size in
+                draw(in: &context, size: size, share: share)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize, share: Double) {
+        let color = isGood ? Color.tdLime : Color.tdLilac
+        let middle = CGPoint(x: size.width / 2, y: size.height * 0.42)
+        let radius = size.width * 0.17
+        let orbit = size.width * 0.34
+
+        // 0 is in front of the nose, which points down the screen; 180 is behind the head.
+        func place(_ degrees: Double, _ distance: CGFloat) -> CGPoint {
+            let angle = degrees * Double.pi / 180
+            return CGPoint(
+                x: middle.x + Dots.userLeft * distance * CGFloat(sin(angle)), y: middle.y + distance * CGFloat(cos(angle))
+            )
+        }
+
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color.tdInk.opacity(0.5)))
+        let head = Path(ellipseIn: CGRect(
+            x: middle.x - radius * 0.82, y: middle.y - radius, width: radius * 1.64, height: radius * 2
+        ))
+        let nose = Path { $0.addLines([place(-13, radius), place(0, radius * 1.25), place(13, radius)]) }
+        context.fill(head, with: .color(color.opacity(0.12)))
+        context.stroke(head, with: .color(color), style: Dots.style(6))
+        context.stroke(nose, with: .color(color), style: Dots.style(4))
+
+        let way = Path { path in
+            path.addLines(stride(from: 0.0, through: 180, by: 4).map { place($0, orbit) })
+        }
+        context.stroke(way, with: .color(color.opacity(0.5)), style: Dots.style(3))
+
+        let degrees = 180 * share
+        let centre = place(degrees, orbit)
+        let across = CGFloat(cos(degrees * Double.pi / 180))
+        let down = -Dots.userLeft * CGFloat(sin(degrees * Double.pi / 180))
+        let half = radius * 0.45
+        let phone = Path { path in
+            path.move(to: CGPoint(x: centre.x - across * half, y: centre.y - down * half))
+            path.addLine(to: CGPoint(x: centre.x + across * half, y: centre.y + down * half))
+        }
+        context.stroke(phone, with: .color(color), style: StrokeStyle(lineWidth: 12, lineCap: .round))
 
         if progress > 0 {
             context.stroke(

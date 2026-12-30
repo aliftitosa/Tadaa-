@@ -14,5 +14,5 @@ light jitter augmentation: rotation ±8°, scale ±10 %, shift ±5 % of the crop
 
 Download `face_landmarker.task` (notebook 03 does it automatically) from
 https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/face_landmarker.task
-into `_local/models/`. It is only needed in Python. Check the licence on its
+into `_local/jerawat/models/`. It is only needed in Python. Check the licence on its
 [model card](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker).

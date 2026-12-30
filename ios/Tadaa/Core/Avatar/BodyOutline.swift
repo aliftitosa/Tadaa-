@@ -1,7 +1,7 @@
 import Foundation
 
 /// The front and back edge of a body seen from the side, looking towards +. This is where posture shows.
-/// Same as `garis_foto` in `ml/notebooks/avatar/12_postur.ipynb`.
+/// Same as `garis_foto` in `ml/notebooks/avatar/09_postur.ipynb`.
 nonisolated struct BodyOutline: Sendable {
 
     /// From the feet up, evenly spread over the body height. Positions are a share of that height.

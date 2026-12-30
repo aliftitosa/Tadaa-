@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 /// Measures the avatar without its full mesh: only the skin points a measuring tape would touch.
-/// `avatar_ukuran.json` is written by `ml/notebooks/avatar/13_kirim_postur.ipynb`.
+/// `avatar_ukuran.json` is written by `ml/notebooks/avatar/10_kirim_postur.ipynb`.
 nonisolated struct AvatarTape: Sendable {
 
     typealias Point = SIMD3<Double>

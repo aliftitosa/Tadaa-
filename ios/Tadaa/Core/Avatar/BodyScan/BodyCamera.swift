@@ -11,11 +11,17 @@ final class BodyCamera: NSObject {
     private var lastDepth: AVDepthData?
     /// The face mesh is only worked out while the face is being scanned.
     var readsFace = false
+    /// Whether the place of the phone is known while it moves, not only the way it points.
+    private(set) var followsPhone = false
 
     static var isSupported: Bool { ARFaceTrackingConfiguration.isSupported }
 
-    func start() {
+    /// `followsPhone` is for the head, where the phone is carried around it. For the body the phone stands still, often
+    /// with its back against a wall, and the back camera would see nothing.
+    func start(followsPhone wanted: Bool) {
         let configuration = ARFaceTrackingConfiguration()
+        followsPhone = wanted && ARFaceTrackingConfiguration.supportsWorldTracking
+        configuration.isWorldTrackingEnabled = followsPhone
         configuration.worldAlignment = .gravity
         configuration.isLightEstimationEnabled = false
         lastDepth = nil
@@ -90,6 +96,7 @@ final class BodyCamera: NSObject {
             offAxis: Double(offAxis) * 180 / .pi,
             nod: Double(nod) * 180 / .pi,
             isCalm: strength(.jawOpen) < 0.2 && strength(.eyeBlinkLeft) < 0.4 && strength(.eyeBlinkRight) < 0.4,
+            areEyesClosed: strength(.eyeBlinkLeft) > 0.55 && strength(.eyeBlinkRight) > 0.55,
             transform: face.transform
         )
     }

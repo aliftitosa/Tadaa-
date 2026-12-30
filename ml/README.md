@@ -25,10 +25,19 @@ Datasets, checkpoints and the downloaded Hugging Face weights are not in git. Lo
 
 ```
 _local/
-├── ACNE04-v2/acne04v2/   annotations, img_data/, acne04_yolo/, runs/
-├── datasets/             Roboflow datasets for the multi-class experiments, yolo11s.pt
-├── pretrained/           age-gender-vit/ (ONNX), skin-type-vit/ (safetensors)
-└── coreml_output/        ViT conversion output
+├── jerawat/                  skin and acne
+│   ├── ACNE04-v2/acne04v2/   annotations, img_data/, acne04_yolo/, runs/
+│   ├── acne-types/           acne type datasets, yolo_v1/, yolo_v2/, runs/
+│   ├── datasets/             Roboflow datasets for the multi-class experiments, yolo11s.pt
+│   ├── pretrained/           age-gender-vit/ (ONNX), skin-type-vit/ (safetensors)
+│   ├── models/               face_landmarker.task
+│   └── coreml_output/        ViT conversion output
+└── avatar3d/                 the 3D avatar
+    ├── bodym/, bodym_siap/   body measurement data and trained models
+    ├── makehuman/            skin, eyes and hair assets
+    ├── muka/                 the head scan (muka.json) and the head built from it
+    ├── avatar/               exported body, clothes and hair
+    └── models/               BodySilhouetteMeasurer.mlpackage
 ```
 
 Cell outputs still show the old paths from the original runs; only the code was updated.
@@ -56,7 +65,7 @@ Curves and the confusion matrix are in `results/acne-yolo11n/`.
 
 `notebooks/vit-conversion/convert_vit_models_to_coreml.ipynb` converts both Hugging Face models to ML Program
 `.mlpackage` files (FP16, iOS 17+), baking the ImageNet / 0.5 normalization into the model so the app can pass a
-plain 224×224 RGB image. Copy the outputs into `ios/SkinLens/Resources/MLModels/`.
+plain 224×224 RGB image. Copy the outputs into `ios/Tadaa/Resources/MLModels/`.
 
 ## Experiments (not used by the app)
 
