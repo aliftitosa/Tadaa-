@@ -63,8 +63,8 @@ def textured(mi, skin) -> dict:
     def picture(values, raw):
         values = values if values.ndim == 3 else values[..., None]
         return dict(type="bitmap", bitmap=mi.Bitmap(values.astype(np.float16)), raw=raw, filter_type="bilinear", format="fp16")    # half the memory
-    fine = np.gradient(skin.height / 0.00015)                               # slopes, as a normal map
-    way = np.dstack([-fine[1], fine[0], np.ones_like(skin.height)])
+    down, right = np.gradient((skin.height / 0.00015).astype(np.float32))   # slopes, as a normal map
+    way = np.dstack([-right, down, np.ones_like(down)])
     way /= np.linalg.norm(way, axis=2, keepdims=True)
     inner = dict(type="principled", base_color=picture(skin.colour, True), roughness=picture(skin.rough, True), specular=0.40)
     return dict(type="twosided", bsdf=dict(type="normalmap", normalmap=picture(way * 0.5 + 0.5, True), bsdf=inner))
@@ -76,12 +76,13 @@ LASH = dict(type="diffuse", reflectance=dict(type="rgb", value=[0.01, 0.008, 0.0
 
 
 def portrait(parts: list, strands: np.ndarray | None, degrees: float = 0, middle=(0.0, 1.53, 0.0), high: float = 0.42, size=(720, 900),
-             rays: int = 64, melanin: float = 4.5, red: float = 0.25, thick: float = 0.00005, backdrop=(0.42, 0.42, 0.44)) -> Image.Image:
+             rays: int = 64, melanin: float = 4.5, red: float = 0.25, thick: float = 0.00005, backdrop=(0.42, 0.42, 0.44),
+             above: float = 1) -> Image.Image:
     """`parts`: tuples (points, faces, colours, kind) with kind skin, cloth, eye or lash;
     or (points, faces, what `skin.paint` returned, "textured"). `melanin`: 0.3 blond, 1.3 brown,
-    3 or more black; `red`: the reddish kind; `thick`: radius of the hairs in metres, one number or one per hair. `degrees` turns the camera around the head."""
+    3 or more black; `red`: the reddish kind; `thick`: radius of the hairs in metres, one number or one per hair. `degrees` turns the camera around the head, `above` lifts it, also in degrees."""
     folder = Path(tempfile.mkdtemp())
-    job = dict(parts=parts, strands=strands, degrees=degrees, middle=middle, high=high, size=size, melanin=melanin, red=red, thick=thick, backdrop=backdrop)
+    job = dict(parts=parts, strands=strands, degrees=degrees, middle=middle, high=high, size=size, melanin=melanin, red=red, thick=thick, backdrop=backdrop, above=above)
     # Mitsuba itself crashes now and then on hair. So it works in a program of its own, a few rays at a time: a crash costs
     # one round instead of the whole notebook, and all memory comes back at the end.
     try:
@@ -102,7 +103,7 @@ def portrait(parts: list, strands: np.ndarray | None, degrees: float = 0, middle
     return Image.fromarray((np.clip(picture * 1.25, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))
 
 
-def _render(folder: Path, rounds: int, crashes: int, parts, strands, degrees, middle, high, size, melanin, red, thick, backdrop) -> None:
+def _render(folder: Path, rounds: int, crashes: int, parts, strands, degrees, middle, high, size, melanin, red, thick, backdrop, above) -> None:
     """Runs in the program of its own. Every round is saved at once, with other random numbers after a crash."""
     mi = _load()
     kinds = dict(skin=SKIN, cloth=CLOTH, eye=EYE, lash=LASH)
@@ -127,10 +128,11 @@ def _render(folder: Path, rounds: int, crashes: int, parts, strands, degrees, mi
         scene["hair"] = dict(type="bsplinecurve", filename=str(file), bsdf=dict(
             type="hair", eumelanin=melanin, pheomelanin=red, longitudinal_roughness=0.20, azimuthal_roughness=0.30, scale_tilt=2.5))
     look = np.array(middle)
-    angle, far = np.radians(degrees), 1.25
+    room = max(1.0, high / 0.5)                               # a whole body needs a larger studio
+    angle, far = np.radians(degrees), 1.25 * room
     T = mi.ScalarTransform4f
     around = lambda x, y, z: look + [np.cos(angle) * x + np.sin(angle) * z, y, -np.sin(angle) * x + np.cos(angle) * z]
-    eye = around(0, 0.02, far)
+    eye = around(0, np.sin(np.radians(above)) * far, np.cos(np.radians(above)) * far)
     scene["camera"] = dict(
         type="perspective", fov_axis="y", fov=float(np.degrees(2 * np.arctan(high / 2 / far))),
         to_world=T().look_at(origin=eye.tolist(), target=look.tolist(), up=[0, 1, 0]),
@@ -138,12 +140,15 @@ def _render(folder: Path, rounds: int, crashes: int, parts, strands, degrees, mi
         sampler=dict(type="independent", sample_count=ROUND))
     # The lights of a photo studio, which turn along with the camera: a large soft one, a weak one opposite, one from behind.
     for name, place, wide, strong in (("key", (-0.75, 0.75, 1.05), 0.45, 9.5), ("fill", (1.1, 0.1, 0.9), 0.55, 1.6), ("rim", (0.55, 0.9, -1.0), 0.30, 12.0)):
-        scene[name] = dict(type="rectangle", to_world=T().look_at(origin=around(*place).tolist(), target=look.tolist(), up=[0, 1, 0]) @ T().scale(wide),
+        scene[name] = dict(type="rectangle", to_world=T().look_at(origin=around(*(np.array(place) * room)).tolist(), target=look.tolist(), up=[0, 1, 0]) @ T().scale(wide * room),
                            emitter=dict(type="area", radiance=dict(type="rgb", value=[strong, strong * 0.97, strong * 0.93])))
     scene["room"] = dict(type="constant", radiance=dict(type="rgb", value=0.38))
-    wall = around(0, 0, -1.6)
-    scene["wall"] = dict(type="rectangle", to_world=T().look_at(origin=wall.tolist(), target=eye.tolist(), up=[0, 1, 0]) @ T().scale(4),
+    wall = around(0, 0, -1.6 * room)
+    scene["wall"] = dict(type="rectangle", to_world=T().look_at(origin=wall.tolist(), target=eye.tolist(), up=[0, 1, 0]) @ T().scale(4 * room),
                          bsdf=dict(type="diffuse", reflectance=dict(type="rgb", value=list(backdrop))))
+    if high > 1:                                            # and a floor to stand on
+        scene["floor"] = dict(type="rectangle", to_world=T().rotate([1, 0, 0], -90) @ T().scale(20),
+                              bsdf=dict(type="diffuse", reflectance=dict(type="rgb", value=list(backdrop))))
     scene = mi.load_dict(scene)
     for number in range(rounds):
         file = folder / f"round{number:03}.npy"

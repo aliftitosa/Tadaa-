@@ -30,3 +30,6 @@ usd-core==26.11
 
 # hair: studio renders in notebook 16 (3.10 crashes on hair)
 mitsuba==3.7.1
+
+# body with real joints in notebook 21 (Apache 2.0)
+mhr==1.2.2

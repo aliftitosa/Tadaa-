@@ -13,6 +13,7 @@ Dokumen teknis untuk `docs/PRD.md` versi 2. Desain Studio AR makeup (F3) dihapus
 | Kamera scan | ARKit face tracking, kamera depan | Jarak dan bentuk muka terukur; user bisa scan sendirian |
 | Ukuran badan | Core ML dari siluet, lalu fitting ke avatar | Tanpa input user |
 | Badan dan baju dasar | Anny + `ml/scripts/garments.py` | Apache 2.0 / CC0 |
+| Badan realistis, tulang, gerakan | MHR (Meta) + `ml/scripts/body.py` | Apache 2.0; dibuat dari scan orang asli, sendinya melentur wajar |
 | Rambut, mata, alis | MakeHuman system assets + `ml/scripts/looks.py` | CC0 |
 | Saran acara | Foundation Models + aturan cadangan | Di device, gratis |
 | Penyimpanan | UserDefaults untuk avatar; SwiftData untuk barang dan outfit | Tanpa server |
@@ -78,6 +79,7 @@ Kepala dibuat per komponen, lalu digabung: tiap komponen punya data, model, dan 
 | Alis dan kumis | dekat | helai per helai: letak, lebat dan arahnya dari foto dekat, gambar lamanya dihapus dari tekstur kulit (`brows.py`, notebook 19) |
 | Telinga | samping jauh | telinga anatomis avatar ditarik sampai peta lekukannya cocok dengan terang-gelap di foto, lalu dijahit ke kepala dan dilukis dari foto itu (`ears.py`, notebook 20) |
 | Leher | depan, samping, dongak | kepala, leher dan dada atas jadi satu permukaan rapat, ditarik ke depth tiap pose (Poisson); tekstur halusnya meneruskan pola kulit pipi (`neck.py`, notebook 17) |
+| Badan, tangan, kaki | empat foto badan (ukuran), warna leher, tekstur pipi | badan avatar dicocokkan ke MHR, lalu dipindah ke pose santai lewat kerangka tulang. Jari kaki dibentuk sendiri. Tekstur 4096 x 6144: warna dari melanin dan darah, plus kuku, lipatan, urat, bulu halus. Kepala hasil scan ditempel dan warnanya disamakan di tepinya (`body.py`, notebook 21) |
 
 Mengurangi hasil yang meleset, dari yang paling dulu dikerjakan:
 
