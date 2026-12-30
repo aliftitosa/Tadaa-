@@ -25,6 +25,7 @@ class Part:
     faces: np.ndarray
     colours: np.ndarray
     moves: dict[str, np.ndarray] = field(default_factory=dict)
+    shine: bool = False                 # wet, like an eye
 
     def shaped(self, weights: dict[str, float]) -> np.ndarray:
         """The points with body shapes switched on, for example {"tinggi": 0.5}."""
@@ -160,6 +161,14 @@ def _normals(part: Part) -> np.ndarray:
     return (normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12))[same]
 
 
+def attach(body: Part, points: np.ndarray, faces: np.ndarray, colours: np.ndarray, shine: bool = False) -> Part:
+    """Something that sits on the head, such as eyes or hair, and goes along with it for every body shape.
+    `body` is the whole avatar, before `join`."""
+    solid = body.points[:, 1] > HEAD
+    moves = {name: _as_one(body.points[solid], move[solid], points) for name, move in body.moves.items()}
+    return Part(points, faces, colours, moves, shine)
+
+
 def _links(faces, count):
     a, b = faces[:, [0, 1, 2]].T.ravel(), faces[:, [1, 2, 0]].T.ravel()
     links = sp.coo_matrix((np.ones(len(a)), (a, b)), (count, count)).tocsr()
@@ -210,6 +219,9 @@ def draw(parts: list[Part], degrees: float, weights: dict[str, float] | None = N
             np.add.at(normals, same[part.faces[:, k]], face)
         normals = (normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12))[same]
         light = (0.55 + 0.55 * np.clip(normals @ sun, 0, 1))[:, None] * part.colours
+        if part.shine:                                      # the window next to the camera, mirrored in the eye
+            window = np.array([-0.10, 0.03, 0.99]) / np.linalg.norm([-0.10, 0.03, 0.99])
+            light = light + np.clip(normals @ window, 0, 1)[:, None] ** 1500
         size = np.linalg.norm(corner[:, [1, 2, 0]] - corner, axis=2).max(1) * scale
         for steps in (2, 5, 12, 30, 70):                    # big triangles need more dots
             low = {2: 0, 5: 1.4, 12: 3.5, 30: 8.5, 70: 21}[steps]

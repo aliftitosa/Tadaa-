@@ -72,7 +72,7 @@ Kepala dibuat per komponen, lalu digabung: tiap komponen punya data, model, dan 
 | Komponen | Data dari scan | Cara membuat |
 | --- | --- | --- |
 | Muka | semua tampilan depan dan samping | permukaan dari TrueDepth, warna dari foto |
-| Mata | dekat | bola mata 3D, warna iris dari foto |
+| Mata | dekat | bola mata 3D, warna iris dari foto, kelopak dibuka mengikuti foto (`eyes.py`, notebook 15) |
 | Kelopak | dekat, merem | bentuk buka dan tutup, untuk berkedip |
 | Rambut | samping jauh, nunduk, belakang | model rambut terpisah, dipilih dan disesuaikan |
 | Telinga | samping jauh | telinga avatar yang ditarik ke hasil scan |

@@ -374,6 +374,11 @@ def complete(views: list[View], head: np.ndarray, faces: np.ndarray, cube: float
     soft = np.exp(-((depth - 0.003) / 0.012) ** 2)
     soft = np.maximum(soft, 0.35 * (depth < 0.003) * (surface.points[:, 1] < 0.03) * (surface.points[:, 2] > -0.02)
                       * (np.abs(surface.points[:, 0]) > 0.034))
+    # So does the chin: the point that sticks out furthest to the front and the bottom, wherever this person has it.
+    middle = surface.points[(np.abs(surface.points[:, 0]) < 0.015) & (surface.points[:, 2] > 0.02) & (surface.points[:, 1] < -0.05)]
+    chin = middle[np.argmax(middle[:, 2] - middle[:, 1])]
+    away = np.linalg.norm((surface.points - chin) * [0.75, 1, 1], axis=1)
+    soft = np.maximum(soft, 1 - _step(away, 0.014, 0.028))
     neck = _step(depth, 0.0, 0.012) * _step(surface.points[:, 1], -0.128, -0.112)
     soft = np.maximum(soft, neck)
     for _ in range(160):                                    # in pairs, so that the neck does not get thinner (Taubin)
@@ -393,7 +398,7 @@ class _Space:
 
     def __init__(self, cube: float):
         self.cube, self.band = cube, 4 * cube
-        self.low, high = np.array([-0.13, -0.15, -0.17]), np.array([0.13, 0.20, 0.13])
+        self.low, high = np.array([-0.14, -0.15, -0.22]), np.array([0.14, 0.22, 0.13])
         self.shape = tuple(np.ceil((high - self.low) / cube).astype(int))
         steps = [self.low[k] + np.arange(self.shape[k]) * cube for k in range(3)]
         self.grid = np.stack(np.meshgrid(*steps, indexing="ij"), -1).reshape(-1, 3)
@@ -415,20 +420,25 @@ class _Space:
             sight = view.points[row, column] - view.lens
             facing = np.abs((view.normals[row, column] * sight).sum(1)) / np.linalg.norm(sight, axis=1)
             facing = np.where(empty, 0.4, facing)
-            weight = (facing / np.maximum(far[hit], 0.1)) ** 2 * _say(view, self.grid[hit, 1])
+            weight = (facing / np.maximum(far[hit], 0.1)) ** 2 * _say(view, self.grid[hit])
             total[hit] += weight * np.clip(gap / self.band, -1, 1)
             trust[hit] += weight
         return (total / np.maximum(trust, 1e-9)).reshape(self.shape), trust.reshape(self.shape)
 
 
-def _say(view: View, height: np.ndarray) -> np.ndarray:
+def _say(view: View, points: np.ndarray) -> np.ndarray:
     """Looking down, the hair hangs differently and the neck folds; looking up, the neck is stretched. So these two
-    only speak up where the others have seen little."""
+    only speak up where the others have seen little. The jaw moves a few millimetres with every turn of the head, so the
+    tip of the chin is left to the look from the front; together they would make a fold."""
+    height = points[:, 1]
+    say = np.ones(len(points))
     if view.name == "down":
-        return 0.08 * (height > 0.06)
+        say = 0.08 * (height > 0.06)
     if view.name == "up":
-        return np.where(height < JAW, 0.6, 0.3) * (height < 0.0)
-    return np.ones(len(height))
+        say = np.where(height < JAW, 0.6, 0.3) * (height < 0.0)
+    if view.name != "front":
+        say = say * (1 - 0.95 * _step(-height, 0.050, 0.066) * _step(points[:, 2], 0.025, 0.042))
+    return say
 
 
 def _soft(values):
