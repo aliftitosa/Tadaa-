@@ -26,6 +26,7 @@ class Part:
     colours: np.ndarray
     moves: dict[str, np.ndarray] = field(default_factory=dict)
     shine: bool = False                 # wet, like an eye
+    source: np.ndarray | None = None    # which points of the original these are, after cutting
 
     def shaped(self, weights: dict[str, float]) -> np.ndarray:
         """The points with body shapes switched on, for example {"tinggi": 0.5}."""
@@ -70,6 +71,23 @@ def read_usdz(path: Path) -> list[Part]:
                 moves[child.GetName()] = full
         parts.append(Part(points, faces, colours, moves))
     return parts
+
+
+def save_parts(file: Path, **parts: Part) -> None:
+    """Several parts with all their shapes in one file. The moves are kept in tenths of a millimetre or finer."""
+    data = {}
+    for name, part in parts.items():
+        data |= {f"{name}/points": part.points, f"{name}/faces": part.faces, f"{name}/colours": part.colours.astype(np.float32),
+                 f"{name}/shapes": np.array(list(part.moves)), f"{name}/moves": np.array([m * 1000 for m in part.moves.values()], np.float16)}
+    np.savez_compressed(file, **data)
+
+
+def load_parts(file: Path) -> dict[str, Part]:
+    data = np.load(file)
+    get = lambda name, what: data[f"{name}/{what}"]
+    return {name: Part(get(name, "points"), get(name, "faces"), get(name, "colours").astype(float),
+                       dict(zip(get(name, "shapes").tolist(), get(name, "moves").astype(float) / 1000)))
+            for name in dict.fromkeys(key.split("/")[0] for key in data.files)}
 
 
 def skin_colour(points: np.ndarray, colours: np.ndarray) -> np.ndarray:
@@ -140,9 +158,17 @@ def join(body: Part, points: np.ndarray, faces: np.ndarray, colours: np.ndarray)
     share = 1 / np.maximum(far, 1e-5) ** 2
     share /= share.sum(1, keepdims=True)
     blend = _step(head.points[:, 1], SEAM_HIGH, HEAD)[:, None]
+    spread = _links(head.faces, len(head.points))
+    sides = np.sort(np.vstack([head.faces[:, [0, 1]], head.faces[:, [1, 2]], head.faces[:, [2, 0]]]), axis=1)
+    sides, times = np.unique(sides, axis=0, return_counts=True)
+    rim = np.unique(sides[times == 1])
+    rim = rim[head.points[rim, 1] < SEAM_HIGH]
+    free = np.clip(cKDTree(head.points[rim]).query(head.points)[0] / 0.022, 0, 1)[:, None]      # the edge stays on the body
     for name, move in body.moves.items():
         whole = _as_one(body.points[solid], move[solid], head.points)
         neck = np.einsum("nk,nkx->nx", share, move[near])
+        for _ in range(60):                                      # the body has few points here; without this the skin gets dents
+            neck = neck + free * (spread @ neck - neck)
         head.moves[name] = neck * (1 - blend) + whole * blend
 
     body = _cut(body, ~((body.points[:, 1] > SEAM_LOW + 0.012) & (reach(body.points) < 0.12)))
@@ -190,7 +216,8 @@ def _cut(part: Part, keep: np.ndarray) -> Part:
     used = np.unique(faces)
     number = np.full(len(part.points), -1)
     number[used] = np.arange(len(used))
-    return Part(part.points[used], number[faces], part.colours[used], {k: m[used] for k, m in part.moves.items()})
+    source = used if part.source is None else part.source[used]
+    return Part(part.points[used], number[faces], part.colours[used], {k: m[used] for k, m in part.moves.items()}, part.shine, source)
 
 
 def _as_one(points, move, where):

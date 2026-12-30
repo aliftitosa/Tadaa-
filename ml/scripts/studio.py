@@ -2,7 +2,10 @@
 Only for looking at the result in notebooks; the app draws with RealityKit. Points are in metres, y up, facing +z."""
 from __future__ import annotations
 
+import pickle
 import shutil
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -10,6 +13,7 @@ import numpy as np
 from PIL import Image
 
 
+ROUND = 8                               # rays per pixel in one go
 _ready = None
 
 
@@ -31,7 +35,7 @@ def _load():
     return mi
 
 
-def _mesh(folder: Path, number: int, points, faces, colours, bsdf) -> dict:
+def _mesh(folder: Path, number: int, points, faces, colours, bsdf, places=None) -> dict:
     """Mitsuba reads meshes from a file. The colours arrive there as the attribute `vertex_color`."""
     corner = points[faces]
     face = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
@@ -41,33 +45,72 @@ def _mesh(folder: Path, number: int, points, faces, colours, bsdf) -> dict:
     for k in range(3):
         np.add.at(normals, same[faces[:, k]], face)
     normals = (normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12))[same]
-    names = "x y z nx ny nz r g b".split()
+    names = "x y z nx ny nz r g b".split() + (["s", "t"] if places is not None else [])
     corners = np.zeros(len(faces), dtype=[("n", "u1"), ("i", "<i4", 3)])
     corners["n"], corners["i"] = 3, faces
     file = folder / f"part{number}.ply"
     with open(file, "wb") as out:
         head = f"ply\nformat binary_little_endian 1.0\nelement vertex {len(points)}\n" + "".join(f"property float {n}\n" for n in names)
         out.write((head + f"element face {len(faces)}\nproperty list uchar int vertex_indices\nend_header\n").encode())
-        out.write(np.hstack([points, normals, np.clip(colours, 0, 1)]).astype("<f4").tobytes())
+        out.write(np.hstack([points, normals, np.clip(colours, 0, 1)] + ([places] if places is not None else [])).astype("<f4").tobytes())
         out.write(corners.tobytes())
     return dict(type="ply", filename=str(file), bsdf=bsdf)
 
 
 SKIN = dict(type="principled", base_color=dict(type="mesh_attribute", name="vertex_color"), roughness=0.48, specular=0.35)
+def textured(mi, skin) -> dict:
+    """The material for a head from `skin.paint`: colour, shine and pores from its texture."""
+    def picture(values, raw):
+        values = values if values.ndim == 3 else values[..., None]
+        return dict(type="bitmap", bitmap=mi.Bitmap(values.astype(np.float16)), raw=raw, filter_type="bilinear", format="fp16")    # half the memory
+    fine = np.gradient(skin.height / 0.00015)                               # slopes, as a normal map
+    way = np.dstack([-fine[1], fine[0], np.ones_like(skin.height)])
+    way /= np.linalg.norm(way, axis=2, keepdims=True)
+    inner = dict(type="principled", base_color=picture(skin.colour, True), roughness=picture(skin.rough, True), specular=0.40)
+    return dict(type="twosided", bsdf=dict(type="normalmap", normalmap=picture(way * 0.5 + 0.5, True), bsdf=inner))
+
+
 CLOTH = dict(type="principled", base_color=dict(type="mesh_attribute", name="vertex_color"), roughness=0.95, specular=0.1, sheen=0.6)
-EYE = dict(type="principled", base_color=dict(type="mesh_attribute", name="vertex_color"), roughness=0.5, specular=0.1, clearcoat=0.7, clearcoat_gloss=0.99)
+EYE = dict(type="principled", base_color=dict(type="mesh_attribute", name="vertex_color"), roughness=0.9, specular=0.02, clearcoat=0.5, clearcoat_gloss=0.995)
 LASH = dict(type="diffuse", reflectance=dict(type="rgb", value=[0.01, 0.008, 0.007]))
 
 
 def portrait(parts: list, strands: np.ndarray | None, degrees: float = 0, middle=(0.0, 1.53, 0.0), high: float = 0.42, size=(720, 900),
              rays: int = 64, melanin: float = 4.5, red: float = 0.25, thick: float = 0.00005, backdrop=(0.42, 0.42, 0.44)) -> Image.Image:
-    """`parts`: tuples (points, faces, colours, kind) with kind skin, cloth, eye or lash. `melanin`: 0.3 blond, 1.3 brown,
+    """`parts`: tuples (points, faces, colours, kind) with kind skin, cloth, eye or lash;
+    or (points, faces, what `skin.paint` returned, "textured"). `melanin`: 0.3 blond, 1.3 brown,
     3 or more black; `red`: the reddish kind. `degrees` turns the camera around the head."""
-    mi = _load()
     folder = Path(tempfile.mkdtemp())
+    job = dict(parts=parts, strands=strands, degrees=degrees, middle=middle, high=high, size=size, melanin=melanin, red=red, thick=thick, backdrop=backdrop)
+    # Mitsuba itself crashes now and then on hair. So it works in a program of its own, a few rays at a time: a crash costs
+    # one round instead of the whole notebook, and all memory comes back at the end.
+    try:
+        (folder / "job.pkl").write_bytes(pickle.dumps(job, protocol=5))
+        rounds, crashes = max(1, round(rays / ROUND)), 0
+        while len(done := sorted(folder.glob("round*.npy"))) < rounds:
+            run = subprocess.run([sys.executable, __file__, str(folder), str(rounds), str(crashes)], capture_output=True, text=True)
+            if run.returncode == 0:
+                continue
+            crashes = crashes + 1 if len(list(folder.glob("round*.npy"))) == len(done) else 1
+            if run.returncode > 0 or crashes > 8:               # a mistake, not a crash
+                raise RuntimeError(f"Mitsuba stopped ({run.returncode}):\n{run.stderr[-2000:]}")
+        picture = np.mean([np.load(file) for file in done], axis=0)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    picture = np.clip(picture, 0, None)
+    picture = picture * (1 + picture / 6.0) / (1 + picture)                 # like film: bright spots do not burn out
+    return Image.fromarray((np.clip(picture * 1.25, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))
+
+
+def _render(folder: Path, rounds: int, crashes: int, parts, strands, degrees, middle, high, size, melanin, red, thick, backdrop) -> None:
+    """Runs in the program of its own. Every round is saved at once, with other random numbers after a crash."""
+    mi = _load()
     kinds = dict(skin=SKIN, cloth=CLOTH, eye=EYE, lash=LASH)
     scene = dict(type="scene", integrator=dict(type="path", max_depth=24, rr_depth=12))
     for number, (points, faces, colours, kind) in enumerate(parts):
+        if kind == "textured":                              # then `colours` is what `skin.paint` returned
+            scene[f"part{number}"] = _mesh(folder, number, points, faces, np.zeros_like(points), textured(mi, colours), np.stack([colours.places[:, 0], 1 - colours.places[:, 1]], 1))
+            continue
         bsdf = kinds[kind] if kind == "eye" else dict(type="twosided", bsdf=kinds[kind])
         scene[f"part{number}"] = _mesh(folder, number, points, faces, colours, bsdf)
     if strands is not None:
@@ -92,7 +135,7 @@ def portrait(parts: list, strands: np.ndarray | None, degrees: float = 0, middle
         type="perspective", fov_axis="y", fov=float(np.degrees(2 * np.arctan(high / 2 / far))),
         to_world=T().look_at(origin=eye.tolist(), target=look.tolist(), up=[0, 1, 0]),
         film=dict(type="hdrfilm", width=size[0], height=size[1], rfilter=dict(type="gaussian"), pixel_format="rgb"),
-        sampler=dict(type="independent", sample_count=rays))
+        sampler=dict(type="independent", sample_count=ROUND))
     # The lights of a photo studio, which turn along with the camera: a large soft one, a weak one opposite, one from behind.
     for name, place, wide, strong in (("key", (-0.75, 0.75, 1.05), 0.45, 9.5), ("fill", (1.1, 0.1, 0.9), 0.55, 1.6), ("rim", (0.55, 0.9, -1.0), 0.30, 12.0)):
         scene[name] = dict(type="rectangle", to_world=T().look_at(origin=around(*place).tolist(), target=look.tolist(), up=[0, 1, 0]) @ T().scale(wide),
@@ -101,8 +144,15 @@ def portrait(parts: list, strands: np.ndarray | None, degrees: float = 0, middle
     wall = around(0, 0, -1.6)
     scene["wall"] = dict(type="rectangle", to_world=T().look_at(origin=wall.tolist(), target=eye.tolist(), up=[0, 1, 0]) @ T().scale(4),
                          bsdf=dict(type="diffuse", reflectance=dict(type="rgb", value=list(backdrop))))
-    picture = np.array(mi.render(mi.load_dict(scene), spp=rays))[..., :3]
-    shutil.rmtree(folder)
-    picture = np.clip(picture, 0, None)
-    picture = picture * (1 + picture / 6.0) / (1 + picture)                 # like film: bright spots do not burn out
-    return Image.fromarray((np.clip(picture * 1.25, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))
+    scene = mi.load_dict(scene)
+    for number in range(rounds):
+        file = folder / f"round{number:03}.npy"
+        if not file.exists():
+            picture = np.array(mi.render(scene, spp=ROUND, seed=number + 1000 * crashes))[..., :3]
+            np.save(folder / "unfinished.npy", picture.astype(np.float32))
+            (folder / "unfinished.npy").rename(file)
+
+
+if __name__ == "__main__":
+    place = Path(sys.argv[1])
+    _render(place, int(sys.argv[2]), int(sys.argv[3]), **pickle.loads((place / "job.pkl").read_bytes()))

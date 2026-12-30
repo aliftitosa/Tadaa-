@@ -71,12 +71,12 @@ Kepala dibuat per komponen, lalu digabung: tiap komponen punya data, model, dan 
 
 | Komponen | Data dari scan | Cara membuat |
 | --- | --- | --- |
-| Muka | semua tampilan depan dan samping | permukaan dari TrueDepth, warna dari foto |
+| Muka | semua tampilan depan dan samping | permukaan dari TrueDepth. Kulit: kepala dikupas jadi gambar 4096 x 6144 berisi warna, kilap dan normal map, detailnya dari foto yang paling jelas (`skin.py`, notebook 17) |
 | Mata | dekat | bola mata 3D, warna iris dari foto, kelopak dibuka mengikuti foto (`eyes.py`, notebook 15) |
-| Kelopak | dekat, merem | bentuk buka dan tutup, untuk berkedip |
+| Kelopak | dekat, merem | dua blend shape per mata (`merem_*` dan `merem_*_tengah`): kelopak berputar mengitari bola mata sampai garis bulu mata di foto merem, warna kulitnya ikut foto itu (`eyelids.py`, notebook 18) |
 | Rambut | semua foto, terutama samping jauh, nunduk, belakang | helai per helai: arah rambut dibaca dari foto, dijadikan medan arah 3D, lalu helai tumbuh dari kulit kepala (`hair.py`, notebook 16). Baru dicoba untuk rambut pendek |
 | Telinga | samping jauh | telinga avatar yang ditarik ke hasil scan |
-| Leher | dongak, samping | leher avatar yang ditarik ke rahang (sudah jadi) |
+| Leher | depan, samping, dongak | kepala, leher dan dada atas jadi satu permukaan rapat, ditarik ke depth tiap pose (Poisson); tekstur halusnya meneruskan pola kulit pipi (`neck.py`, notebook 17) |
 
 Mengurangi hasil yang meleset, dari yang paling dulu dikerjakan:
 
