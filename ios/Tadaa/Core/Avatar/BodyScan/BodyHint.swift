@@ -11,6 +11,8 @@ nonisolated enum BodyHint: Equatable, Sendable {
     case armsOut
     case armsLower
     case turnSideways
+    case rightShoulderNear
+    case leftShoulderNear
     case unclear
 
     var message: String {
@@ -24,6 +26,8 @@ nonisolated enum BodyHint: Equatable, Sendable {
         case .armsOut: "Tangannya buka lagi dikit"
         case .armsLower: "Tangannya turunin dikit"
         case .turnSideways: "Putar lagi, badannya nyamping"
+        case .rightShoulderNear: "Kebalik. Bahu kananmu yang deket HP"
+        case .leftShoulderNear: "Kebalik. Bahu kirimu yang deket HP"
         case .unclear: "Fotonya kurang jelas, ulang sekali, ya"
         }
     }
@@ -33,7 +37,10 @@ nonisolated enum BodyHint: Equatable, Sendable {
     static func check(_ silhouette: BodySilhouette, facing: BodyFacing?, pose: BodyPose) -> BodyHint? {
         if silhouette.share < 0.4 { return .comeCloser }
         if pose.isSide {
-            return silhouette.widthToHeight > 0.32 || facing == .camera ? .turnSideways : nil
+            if silhouette.widthToHeight > 0.32 || facing == .camera { return .turnSideways }
+            // Both sides are needed; twice the same one hides how somebody really stands.
+            if let facing, facing != pose.facing { return pose == .right ? .rightShoulderNear : .leftShoulderNear }
+            return nil
         }
         if silhouette.widthToHeight < 0.36 { return .armsOut }
         return silhouette.widthToHeight > 0.72 ? .armsLower : nil       // arms half way down, not a T

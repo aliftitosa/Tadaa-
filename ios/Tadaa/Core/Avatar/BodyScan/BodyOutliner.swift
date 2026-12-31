@@ -38,15 +38,19 @@ nonisolated enum BodyOutliner {
         }
     }
 
-    /// The nose sticks out to one side of the neck when somebody stands sideways. `nil` if Vision is not sure.
+    /// The nose lies in front of the ears, or else of the neck, when somebody stands sideways. `nil` if Vision is not sure.
     static func facing(in image: CGImage, bodyShare: Double) -> BodyFacing? {
         let request = VNDetectHumanBodyPoseRequest()
         try? VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
         guard let body = request.results?.first,
-              let nose = try? body.recognizedPoint(.nose), nose.confidence > 0.3,
-              let neck = try? body.recognizedPoint(.neck), neck.confidence > 0.3
+              let nose = try? body.recognizedPoint(.nose), nose.confidence > 0.3
         else { return nil }
-        let offset = Double(nose.x - neck.x) * Double(image.width) / (Double(image.height) * max(bodyShare, 0.1))
+        // From the front both ears are seen, on either side of the nose. From the side only one, and it is the surest sign.
+        let ears = [VNHumanBodyPoseObservation.JointName.leftEar, .rightEar]
+            .compactMap { try? body.recognizedPoint($0) }.filter { $0.confidence > 0.3 }
+        let neck = (try? body.recognizedPoint(.neck)).flatMap { $0.confidence > 0.3 ? $0 : nil }
+        guard let behind = ears.count == 1 ? ears[0] : neck ?? ears.first else { return nil }
+        let offset = Double(nose.x - behind.x) * Double(image.width) / (Double(image.height) * max(bodyShare, 0.1))
         if abs(offset) < 0.03 { return .camera }
         return offset > 0 ? .right : .left
     }

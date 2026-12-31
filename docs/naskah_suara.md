@@ -21,9 +21,9 @@ Kalimat tanpa file dibacakan suara bawaan iPhone. File boleh diganti rekaman sen
 | Sip, buka matamu. Terakhir, pegang HP-nya di belakang kepala, layarnya ngadep ke rambut | `suara_sip_buka_matamu_terakhir_pegang_hp_nya_di_belakang_kepala_layarnya_ngadep_ke_rambut.m4a` |
 | Mukanya beres! Sekarang badan. Sandarin HP-nya, terus mundur sampai kakimu kelihatan. | `suara_mukanya_beres_sekarang_badan_sandarin_hp_nya_terus_mundur_sampai_kakimu_kelihatan.m4a` |
 | Tangannya buka dikit | `suara_tangannya_buka_dikit.m4a` |
-| Putar badan ke kiri, tangannya turunin | `suara_putar_badan_ke_kiri_tangannya_turunin.m4a` |
-| Putar lagi sampai membelakangi HP, tangannya buka dikit | `suara_putar_lagi_sampai_membelakangi_hp_tangannya_buka_dikit.m4a` |
-| Terakhir, putar sekali lagi, tangannya turunin | `suara_terakhir_putar_sekali_lagi_tangannya_turunin.m4a` |
+| Sekarang nyamping. Bahu kananmu yang deket HP, tangannya turunin | `suara_sekarang_nyamping_bahu_kananmu_yang_deket_hp_tangannya_turunin.m4a` |
+| Lanjut, punggungmu yang ngadep HP, tangannya buka dikit | `suara_lanjut_punggungmu_yang_ngadep_hp_tangannya_buka_dikit.m4a` |
+| Terakhir, nyamping lagi. Gantian bahu kirimu yang deket HP, tangannya turunin | `suara_terakhir_nyamping_lagi_gantian_bahu_kirimu_yang_deket_hp_tangannya_turunin.m4a` |
 | 3 | `suara_3.m4a` |
 | 2 | `suara_2.m4a` |
 | 1 | `suara_1.m4a` |
@@ -55,6 +55,8 @@ Kalimat tanpa file dibacakan suara bawaan iPhone. File boleh diganti rekaman sen
 | Tangannya buka lagi dikit | `suara_tangannya_buka_lagi_dikit.m4a` |
 | Tangannya turunin dikit | `suara_tangannya_turunin_dikit.m4a` |
 | Putar lagi, badannya nyamping | `suara_putar_lagi_badannya_nyamping.m4a` |
+| Kebalik. Bahu kananmu yang deket HP | `suara_kebalik_bahu_kananmu_yang_deket_hp.m4a` |
+| Kebalik. Bahu kirimu yang deket HP | `suara_kebalik_bahu_kirimu_yang_deket_hp.m4a` |
 | Fotonya kurang jelas, ulang sekali, ya | `suara_fotonya_kurang_jelas_ulang_sekali_ya.m4a` |
 
 ## Kalau ada yang gagal

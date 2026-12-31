@@ -87,14 +87,18 @@ Dibiarkan seperti sekarang sampai posisinya di produk ini diputuskan.
 - [ ] Barang yang dipakai mengikuti bentuk badan dan postur avatar
 - [ ] Baju bawaan tersedia sebagai contoh sebelum user punya koleksi sendiri
 
-### F9 — Masukkan barang dari foto
+### F9 — Scan barang ke Lemari
 
-Sebagai user, aku memfoto baju, celana, sepatu, topi, atau aksesoriku dan melihatnya dipakai avatarku.
+Sebagai user, aku memfoto atau men-scan baju, celana, sepatu, atau aksesoriku dan melihatnya dipakai avatarku, dengan ukuran aslinya.
 
-- [ ] Latar foto dibuang otomatis
-- [ ] Jenis barang dikenali otomatis, dan bisa dikoreksi sekali tap
-- [ ] Warna, motif, dan detail di avatar berasal dari foto asli
-- [ ] Foto bagian belakang opsional; tanpa itu, warnanya diteruskan dari depan
+- [ ] User memilih jenis barang dengan sekali tap, tanpa mengetik
+- [ ] Baju dan celana cukup difoto dari atas; latar dibuang otomatis dan hasil potongannya dicek user dulu
+- [ ] Ukuran baju terbaca dari foto tanpa meteran, salah paling banyak 1,5 cm untuk lebar dada dan panjang
+- [ ] Sepatu dan aksesori di-scan muter jadi model 3D; di iPhone tanpa LiDAR ada penjelasan yang jelas
+- [ ] Warna, motif, dan detail di avatar berasal dari foto asli; kertas putih opsional membuang warna lampu
+- [ ] Foto bagian belakang opsional; tanpa itu, coraknya diteruskan dari depan
+- [ ] Baju kesempitan kelihatan sempit dan yang kebesaran kelihatan longgar, dengan keterangan bagian mana
+- [ ] Barang tersimpan di iPhone saja dan bisa dihapus
 - [ ] Dalam tes, pemilik barang mengenali barangnya sendiri di avatar tanpa diberi tahu
 
 ### F10 — Inspirasi

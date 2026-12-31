@@ -43,13 +43,13 @@ ios/Tadaa/
 ├── Features/
 │   ├── Onboarding/      F1
 │   ├── Avatar/          F2, termasuk BodyScan/
-│   ├── Wardrobe/        F8, F9
+│   ├── Wardrobe/        F8, F9, termasuk ItemScan/
 │   ├── Home/            F10
 │   ├── SkinCheck/       F7
 │   ├── Profile/
 │   └── Splash/
 ├── Core/
-│   ├── Avatar/          AvatarStore, rig, fitting, BodyScan/
+│   ├── Avatar/          AvatarStore, rig, fitting, BodyScan/, Wardrobe/ (barang hasil scan)
 │   ├── FaceAnalysis/    pemisahan rambut, kulit, alis di foto muka
 │   ├── Camera/
 │   ├── SkinAnalysis/
@@ -65,7 +65,7 @@ ios/Tadaa/
 1. **Muka.** Sepuluh tampilan: depan, ke tiap sisi 25–50° (pipi, hidung) dan sejauh mungkin di atas 60° (telinga, leher, bentuk kepala), dongak (bawah dagu), nunduk (ubun-ubun), dekat sekitar 25 cm (iris, tekstur kulit), merem (kelopak), dan HP dibawa ke belakang kepala (rambut belakang). Tiga yang terakhir tambahan: dilewat setelah 30 detik. Selama tahap ini posisi HP ikut dilacak (`isWorldTrackingEnabled`), supaya foto belakang bisa disejajarkan dengan muka; di tahap badan dimatikan. Foto badan tahap belakang jadi cadangan. Tiap tampilan menyimpan foto utuh dan gambar kedalaman TrueDepth. Saat menyamping ARKit bisa kehilangan muka; foto tetap diambil kalau tengokan terakhirnya sudah lewat 45°. Tiap tampilan diambil setelah pas selama sekitar 0,8 detik. Hasilnya 1.220 titik ARKit dan foto-foto kepala, hanya di memori. Garis panduannya digambar `ScanGuide`; garis badannya dibuat `ml/scripts/turn_guide.py`.
 2. **Badan.** Empat foto (depan, kanan, belakang, kiri) jadi siluet, lalu `BodySilhouetteMeasurer` menebak ukuran.
 3. **Fitting.** `AvatarFitter` mencari bentuk avatar yang ukurannya sama dan garis sampingnya cocok.
-   Penggantinya sedang dibuat di notebook 22 (`shape.py`): satu orang di MHR harus cocok ke keempat foto sekaligus, yaitu garis tepinya, kedalaman TrueDepth, letak sendi dan telinga, dan tingginya. Bentuk dan postur sama di semua foto, tangan dan kaki boleh bergerak sedikit. Jadi buncit, bungkuk, bidang dada, dan bentuk pinggul ikut terbaca, bukan cuma 13 ukuran.
+   Penggantinya sedang dibuat di notebook 22 (`shape.py`): satu orang di MHR harus cocok ke keempat foto sekaligus, yaitu garis tepinya, kedalaman TrueDepth, letak sendi dan telinga, dan tingginya. Bentuk dan postur sama di semua foto, tangan dan kaki boleh bergerak sedikit. Jadi buncit, bungkuk, bidang dada, dan bentuk pinggul ikut terbaca, bukan cuma 13 ukuran. Yang tidak ada di MHR ditambah sebagai geseran halus di permukaan (`Person.own`). Celana longgar tidak dihitung sebagai badan.
 4. **Warna.** `BodyColors` membaca kulit dan rambut dari foto depan.
 5. **Kepala** (notebook 13 dan 14). Gambar kedalaman tiap tampilan disejajarkan dan digabung jadi satu permukaan, bagian yang tidak terlihat dan leher diisi dari avatar, lalu kepala disambung ke badan.
 
@@ -84,6 +84,8 @@ Kepala dibuat per komponen, lalu digabung: tiap komponen punya data, model, dan 
 
 Mengurangi hasil yang meleset, dari yang paling dulu dikerjakan:
 
+- Kamera depan lewat ARKit mengirim gambar cermin, dan ruang 3D-nya ikut tercermin. Preview menampilkannya apa adanya; di notebook dan di avatar kiri dan kanan dibalik lagi (`shape.read_scan`).
+- Arah badan disebut lewat bahu yang dekat HP, bukan "putar ke kiri", dan dicek dengan Vision: foto dari sisi yang salah ditolak.
 - Ambil beberapa bacaan dan pakai nilai tengahnya. Kalau bacaannya saling bertentangan, minta ulang bagian itu saja.
 - Pakai tinggi yang pernah dikoreksi. Berikutnya, tawarkan tinggi dari app Kesehatan (HealthKit).
 - Gaya rambut dari model sendiri, dengan mask rambut dari `FaceAnalysis` sebagai input.
@@ -239,17 +241,25 @@ App ID disimpan di `Config.xcconfig`, yang masuk `.gitignore`. Repo hanya berisi
 
 Baju bawaan dibuat `ml/scripts/garments.py` dari empat pengaturan: jenis, potongan, panjang, dan ukuran. Tiap file USDZ punya blend shape yang sama dengan avatar, jadi otomatis mengikuti badan dan postur.
 
-Barang dari foto dibagi dua, karena kain dan benda kaku butuh cara berbeda:
+Barang user dibagi dua, karena kain dan benda kaku butuh cara berbeda:
 
-| | Kain: atasan, bawahan | Benda: sepatu, topi, tas, aksesori |
+| | Kain: kaos, sweater, kemeja, jaket, rompi, celana | Benda kaku: sepatu, kacamata, jam, topi, tas |
 | --- | --- | --- |
-| Bentuk | Template yang paling mirip, lalu proporsinya disesuaikan dengan foto | Dibuat dari foto barangnya |
-| Tampilan | Foto asli dipindah ke tekstur, depan dan belakang | Foto asli |
-| Lipatan | Dari foto, ditambah normal map | Tidak perlu |
-| Di device | Vision (latar), model jenis barang dan titik penting | Object Capture, hanya iPhone dengan LiDAR |
-| Jalan lain | Model baju 3D dari satu foto, butuh server | Model image-to-3D, butuh server |
+| Diambil dengan | Foto dari atas, digelar di lantai, depan dan (opsional) belakang | Scan muter dengan Object Capture, butuh iPhone dengan LiDAR |
+| Ukuran asli | ARKit tahu letak lantai, jadi foto diluruskan ke 0,5 mm per piksel (`FloorCamera`) | Modelnya sudah dalam meter |
+| Bentuk | Pola jahitan dari ukuran itu, dijahit, lalu dijatuhkan ke badan user dengan simulasi kain (`cloth.py`) | Tidak ditekuk dan tidak diubah ukurannya (`things.py`) |
+| Tampilan | Foto aslinya dibengkokkan ke tiap potong pola (`item.prints`) | Tekstur dari scan |
+| Pas atau tidak | Selisih ukuran baju dan badan, plus peta tarikan kain | Panjang dalam sepatu lawan panjang kaki |
 
-Urutan: potong latar → kenali jenis → cari titik penting (kerah, ujung lengan, ujung bawah) → pasang ke template → simpan ke Lemari.
+Urutan untuk kain: user memilih jenis (sekali tap) → foto lurus dan berskala → Vision memisahkan baju dari lantai → titik sudut jahitan dicari dari garis tepi (`item.mark`) → ukuran dalam cm → pola → simulasi → foto jadi kain.
+
+Tiap barang disimpan di `Application Support/Lemari/<id>/`: `barang.json`, foto dan maskernya, atau `model.usdz`. Nama kunci di `barang.json` sama dengan yang dibaca `ml/scripts/item.py`. Tidak ada yang dikirim ke jaringan.
+
+**Simulasi kain** (`cloth.py`, notebook 24). Kain punya berat, melar, dan kaku sesuai bahannya, memakai projective dynamics dan quadratic bending. Badan mulai dengan tangan terbuka lalu turun ke pose santai selama kain jatuh. Baju luar merasakan baju dalam sebagai badan yang sedikit lebih tebal (`dressed`), karena yang di luar menekan lipatan di dalamnya.
+
+**Warna** (`colours.py`, notebook 25). Lampu mewarnai foto. Kertas A4 putih di samping baju (`PaperFinder`) memberi tahu seberapa banyak, jadi warna lampu bisa dibuang. Kulit harus dikoreksi dengan cara yang sama sebelum dibandingkan. Nilai cocok memakai beda terang, hubungan arah warna, dan jarak ke warna kulit; ini patokan dari riset, bukan aturan, dan selalu disertai alasannya.
+
+Batas yang diketahui: jahitan bahu tidak kelihatan di garis tepi, jadi letaknya bisa meleset sekitar 2,5 cm; tudung dan kerah lipat belum dibentuk; kain tidak bertabrakan dengan dirinya sendiri; Object Capture dilaporkan gagal di iPhone 17 Pro dengan iOS 26. Simulasi dan pemasangan masih berjalan di notebook, belum di app.
 
 Posisi tulang untuk memotong baju diambil dari `bone_poses`, bukan `rest_bone_heads`, karena titik nolnya berbeda dari `vertices`. Topologi `smplx` tidak dipakai karena lisensinya non-komersial.
 

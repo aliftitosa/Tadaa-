@@ -436,10 +436,12 @@ def save(skin: Skin, folder, name: str = "kulit") -> None:
                         height=(skin.height * 1e6).round(1).astype(np.float16))
 
 
-def load(folder, name: str = "kulit") -> Skin:
+def load(folder, name: str = "kulit", small: bool = False) -> Skin:
+    """`small`: half as precise and half the memory; enough for looking at it, not for painting on it."""
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
+    kind = np.float16 if small else np.float32
     data = np.load(folder / f"{name}.npz")
-    colour = (np.asarray(Image.open(folder / f"{name}_warna.png")).astype(np.float32) / 255) ** 2.2
-    rough = np.asarray(Image.open(folder / f"{name}_kilap.png")).astype(np.float32) / 255
+    colour = ((np.arange(256) / 255) ** 2.2).astype(kind)[np.asarray(Image.open(folder / f"{name}_warna.png"))]
+    rough = (np.arange(256) / 255).astype(kind)[np.asarray(Image.open(folder / f"{name}_kilap.png"))]
     return Skin(data["points"], data["faces"], data["places"], colour, rough, data["height"].astype(np.float32) / 1e6, data["source"], data["tone"])

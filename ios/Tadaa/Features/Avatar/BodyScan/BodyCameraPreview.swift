@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Live camera image, mirrored like a selfie, with the guide drawn on top of it. Drawn as plain images, so it
+/// Live camera image with the guide drawn on top of it. ARKit's front camera already delivers a mirror image, so it is
+/// shown as it comes: move to the left, and you move to the left on the screen too. Drawn as plain images, so it
 /// does not need a second RealityKit view next to the avatar (an `ARView` here showed a black screen).
 struct BodyCameraPreview<Guide: View>: View {
 
@@ -13,7 +14,6 @@ struct BodyCameraPreview<Guide: View>: View {
                 if let image {
                     Image(decorative: image, scale: 1)
                         .resizable()
-                        .scaleEffect(x: -1)
                         .aspectRatio(CGFloat(image.width) / CGFloat(image.height), contentMode: .fit)  // keeps the feet
                         .overlay { guide }
                         .clipped()

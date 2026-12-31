@@ -28,9 +28,8 @@ actor BodyScanner {
         let isMirrored = switch pose {
         case .front: false
         case .back: true
-        // Trust what Vision sees; otherwise assume the user turned left, as asked.
-        case .right: (facing ?? .right) == .left
-        case .left: (facing ?? .left) == .left
+        // Trust what Vision sees; otherwise assume the user stands as asked.
+        case .right, .left: (facing ?? pose.facing) == .left
         }
         return BodyView(silhouette: silhouette, isMirrored: isMirrored)
     }

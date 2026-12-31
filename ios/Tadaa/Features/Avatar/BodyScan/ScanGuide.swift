@@ -28,7 +28,7 @@ struct ScanGuide: View {
         switch hint {
         case .noPerson, .stepBack, .tooClose: pose == .front ? .stepBack : .hold(pose)
         case .comeCloser, .faceHidden: .comeCloser(pose)
-        case .turnSideways: .turn(to: pose)
+        case .turnSideways, .rightShoulderNear, .leftShoulderNear: .turn(to: pose)
         default: .hold(pose)
         }
     }
@@ -56,8 +56,8 @@ private struct Rehearsal<Content: View>: View {
 }
 
 private enum Dots {
-    /// Where the user's own left is on the screen: 1 is the right side, -1 the left side. Checked on an iPhone.
-    static let userLeft: CGFloat = 1
+    /// Where the user's own left is on the screen: 1 is the right side, -1 the left side. The preview is a mirror.
+    static let userLeft: CGFloat = -1
 
     static func style(_ size: CGFloat) -> StrokeStyle {
         StrokeStyle(lineWidth: size, lineCap: .round, lineJoin: .round, dash: [0.01, size * 2.3])
@@ -312,6 +312,7 @@ private struct BodyGuide: View {
         }
         context.fill(body, with: .color(color.opacity(0.12)))
         context.stroke(body, with: .color(color), style: Dots.style(5))
+        drawFace(in: &context, degrees: degrees, middle: middle, top: feet - height, height: height, color: color)
 
         // The floor: a dotted circle, with an arrow that runs along with the turn.
         guard let turnedFrom else { return }
@@ -334,6 +335,26 @@ private struct BodyGuide: View {
             Dots.arrowHead(at: tip, direction: Double(atan2(tip.y - before.y, tip.x - before.x)), size: 18),
             with: .color(color), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)
         )
+    }
+}
+
+private extension BodyGuide {
+    /// Eyes and a nose. An outline alone looks the same from the front and from behind, so nobody can tell from it which
+    /// way the body turns.
+    func drawFace(in context: inout GraphicsContext, degrees: Double, middle: CGFloat, top: CGFloat, height: CGFloat, color: Color) {
+        let turn = degrees * Double.pi / 180
+        func dot(side: Double, down: CGFloat, out: Double, size: CGFloat) {
+            guard cos(side + turn) > -0.25 else { return }          // on the far side of the head
+            let x = middle + Dots.userLeft * CGFloat(sin(side + turn) * out) * height * 0.042
+            let y = top + down * height
+            context.fill(
+                Path(ellipseIn: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)), with: .color(color)
+            )
+        }
+        let size = max(5, height * 0.014)
+        dot(side: -0.42, down: 0.058, out: 0.95, size: size)
+        dot(side: 0.42, down: 0.058, out: 0.95, size: size)
+        dot(side: 0, down: 0.076, out: 1.3, size: size * 1.3)
     }
 }
 

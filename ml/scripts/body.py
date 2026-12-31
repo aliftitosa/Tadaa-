@@ -30,6 +30,7 @@ class Person:
     scale: torch.Tensor                 # (204,) lengths of the bones, zero for everything that is pose
     stand: torch.Tensor                 # (204,) the pose of the avatar the head was made for
     floor: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    own: np.ndarray | None = None       # per point of MHR: metres outwards, what makes this body differ from every body in MHR
 
 
 def load(folder, correct: bool = True):
@@ -42,13 +43,21 @@ def load(folder, correct: bool = True):
 def save(file, person: Person, pose: torch.Tensor, bust: "Bust") -> None:
     """Enough to build everything again, in any pose: the fine skin is the same for everyone."""
     np.savez_compressed(file, form=person.form, scale=person.scale, stand=person.stand, floor=person.floor, pose=pose,
+                        own=np.zeros(0) if person.own is None else person.own,
                         **{f"bust_{name}": value for name, value in vars(bust).items()})
 
 
 def reopen(file) -> tuple[Person, torch.Tensor, "Bust"]:
     data = np.load(file)
-    person = Person(torch.tensor(data["form"]), torch.tensor(data["scale"]), torch.tensor(data["stand"]), data["floor"])
+    own = data["own"] if "own" in data.files and len(data["own"]) else None
+    person = Person(torch.tensor(data["form"]), torch.tensor(data["scale"]), torch.tensor(data["stand"]), data["floor"], own)
     return person, torch.tensor(data["pose"]), Bust(**{name[5:]: data[name] for name in data.files if name.startswith("bust_")})
+
+
+def reopen_person(file) -> Person:
+    """From `shape.save`, notebook 22."""
+    data = np.load(file)
+    return Person(torch.tensor(data["form"]), torch.tensor(data["scale"]), torch.tensor(data["stand"]), data["floor"], data["own"] if len(data["own"]) else None)
 
 
 def names(model) -> list[str]:
@@ -59,7 +68,23 @@ def build(model, person: Person, pose: torch.Tensor | None = None, correct: bool
     """Points and joints in metres."""
     with torch.no_grad():
         points, state = model(person.form[None], (person.scale + (person.stand if pose is None else pose))[None], None, apply_correctives=correct)
-    return points[0].numpy() / 100 + person.floor, state[0, :, :3].numpy() / 100 + person.floor
+    points = points[0].numpy() / 100
+    if person.own is not None:
+        points = points + person.own[:, None] * outwards(points, model.faces.numpy())
+    return points + person.floor, state[0, :, :3].numpy() / 100 + person.floor
+
+
+_links = {}
+
+
+def outwards(points: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Which way is out, evened over a few centimetres, so that neighbours never cross when they move that way."""
+    if len(points) not in _links:
+        _links[len(points)] = head_scan._neighbours(faces, len(points))
+    way = head_scan._normals(points, faces)
+    for _ in range(12):
+        way = 0.3 * way + 0.7 * (_links[len(points)] @ way)
+    return way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
 
 
 def bones(model) -> list[str]:
@@ -153,13 +178,42 @@ ARMS = {                                # directions: outwards, up, forward. `gr
 FEET = {"r": dict(at=(-0.088, 0.000), out=9), "l": dict(at=(0.128, 0.050), out=20)}      # sideways, forward; degrees outwards
 
 
-def relax(model, person: Person, rounds: int = 500) -> torch.Tensor:
-    """The pose of someone who waits, as controls for `build`."""
+def relax(model, person: Person, room: float = 0.012, tries: int = 7) -> torch.Tensor:
+    """The pose of someone who waits, as controls for `build`. Every body needs its own: the arms hang as far out as belly
+    and hips ask for. `room`: metres between arm and body, for the clothes."""
+    data = np.load(f"{model.folder}/lod1.npz")
+    index, weight, bone = data["skin_indices"], data["skin_weights"], bones(model)
+    share = lambda side, parts: (weight * np.isin(index, [k for k, n in enumerate(bone) if (side is None or n.startswith(side)) and any(p in n for p in parts)])).sum(1)
+    lower = ("lowarm", "wrist", "thumb", "index", "middle", "ring", "pinky")
+    rest = share(None, lower + ("uparm", "clavicle")) < 0.05
+    out = {"l": 0.0, "r": 0.0}
+    for _ in range(tries):
+        pose = _relax(model, person, out)
+        points, _ = build(model, person, pose)
+        way = outwards(points, model.faces.numpy())
+        trunk = np.flatnonzero(rest)
+        tree, lacks = cKDTree(points[trunk]), {}
+        for side in "lr":
+            arm = points[share(side, lower) > 0.6]
+            _, near = tree.query(arm, k=4)
+            away = np.einsum("nkx,nkx->nk", arm[:, None] - points[trunk][near], way[trunk][near]).mean(1)
+            lacks[side] = room - np.percentile(away, 0.5)
+        if max(lacks.values()) < 0.003:
+            break
+        for side in "lr":
+            out[side] += np.clip(lacks[side] / 0.45, 0, 0.12)   # half a metre below the shoulder
+    return pose
+
+
+def _relax(model, person: Person, out: dict, rounds: int = 400) -> torch.Tensor:
     label, bone = names(model), bones(model)
     at = {n: k for k, n in enumerate(bone)}
     index = {n: k for k, n in enumerate(label)}
     start = person.stand.clone()
     base = skeleton(model, person, start).detach()
+    # Feet flat on the floor, however somebody leans in the photos.
+    level = skeleton(model, person, torch.zeros(CONTROLS)).detach()
+    level[:, 1] -= float(build(model, person, torch.zeros(CONTROLS))[0][:, 1].min())
     pose = start.clone()
     for side in "lr":
         grip = ARMS[side]["grip"]
@@ -194,17 +248,18 @@ def relax(model, person: Person, rounds: int = 500) -> torch.Tensor:
         p = lambda n: s[at[n], :3]
         loss = 0.02 * (change * use)[6:].pow(2).sum()
         for side, sign in (("l", 1), ("r", -1)):
-            a = ARMS[side]
+            wider = np.array([out[side], 0, 0])
+            a = ARMS[side] | dict(upper=ARMS[side]["upper"] + wider, lower=ARMS[side]["lower"] + 0.8 * wider)
             loss = loss + (toward(p(f"{side}_uparm"), p(f"{side}_lowarm")) - goal(a["upper"], sign)).pow(2).sum()
             loss = loss + (toward(p(f"{side}_lowarm"), p(f"{side}_wrist")) - goal(a["lower"], sign)).pow(2).sum()
             loss = loss + 0.5 * (toward(p(f"{side}_pinky1"), p(f"{side}_index1")) - goal(a["across"], sign)).pow(2).sum()
             loss = loss + 0.5 * (toward(p(f"{side}_wrist"), p(f"{side}_middle1")) - goal((-0.04, -0.98, 0.14), sign)).pow(2).sum()
             foot, ball = p(f"{side}_foot"), p(f"{side}_ball")
-            where = torch.tensor([FEET[side]["at"][0], base[at[f"{side}_foot"], 1].item(), FEET[side]["at"][1]])
-            out = np.radians(FEET[side]["out"])
-            flat = base[at[f"{side}_ball"], :3] - base[at[f"{side}_foot"], :3]
+            where = torch.tensor([FEET[side]["at"][0], level[at[f"{side}_foot"], 1].item(), FEET[side]["at"][1]])
+            splay = np.radians(FEET[side]["out"])
+            flat = level[at[f"{side}_ball"], :3] - level[at[f"{side}_foot"], :3]
             reach = float(torch.hypot(flat[0], flat[2]))
-            way = torch.tensor([sign * np.sin(out) * reach, float(flat[1]), np.cos(out) * reach], dtype=torch.float32)
+            way = torch.tensor([sign * np.sin(splay) * reach, float(flat[1]), np.cos(splay) * reach], dtype=torch.float32)
             loss = loss + 60 * (foot - where).pow(2).sum() + 60 * (ball - foot - way).pow(2).sum()
         hips = p("l_upleg") - p("r_upleg")                      # the hip of the leg that carries is higher
         loss = loss + 8 * (hips[1] / hips.norm() + 0.050).pow(2)
@@ -912,14 +967,14 @@ def wear_head(skin: Skinned, mover: Mover, head: np.ndarray, faces: np.ndarray, 
     normal = _even_normals(stand, skin.faces, skin.same)
     base = np.einsum("nk,nkx->nx", share, stand[skin.faces[which]])
     out = np.einsum("nk,nkx->nx", share, normal[skin.faces[which]])
-    sink = 1 - step(edge[low], 0.012, 0.085)
+    sink = 1 - step(edge[low], 0.012, 0.100)
     links = head_scan._neighbours(faces, len(head))
     points = head.copy()
     gap = np.zeros(len(head))
     gap[low] = ((head[low] - base) * out).sum(1)
     points[low] = head[low] + (base + 0.00015 * out - head[low]) * sink[:, None]
-    tide = (step(edge, 0.004, 0.02) * (1 - step(edge, 0.07, 0.10)))[:, None]
-    for _ in range(25):
+    tide = (step(edge, 0.004, 0.02) * (1 - step(edge, 0.09, 0.13)))[:, None]
+    for _ in range(150):
         points = points + 0.55 * tide * (links @ points - points)
         points = points - 0.56 * tide * (links @ points - points)
 
@@ -972,7 +1027,7 @@ def match_colour(body_skin, skin: Skinned, stand: np.ndarray, head_skin, bust: B
     body_skin.colour *= np.exp(skins._bleed(field.reshape(skins.HIGH, skins.WIDE, 3).astype(np.float32), there))
 
 
-def dress(mover: Mover, points: np.ndarray, faces: np.ndarray, skin: Skinned, stand: np.ndarray, posed: np.ndarray, room: float = 0.006) -> np.ndarray:
+def dress(mover: Mover, points: np.ndarray, faces: np.ndarray, skin: Skinned, stand: np.ndarray, posed: np.ndarray, room: float = 0.008) -> np.ndarray:
     """A garment of the avatar in the new pose. It goes along with the bones and stays outside the skin; real folds come
     from the cloth model in notebook 22."""
     _, same = np.unique(points.round(5), axis=0, return_inverse=True)
@@ -997,3 +1052,86 @@ def dress(mover: Mover, points: np.ndarray, faces: np.ndarray, skin: Skinned, st
         moved = moved + 0.35 * (links @ moved - moved)
         moved = moved + outside(moved, posed)
     return moved[same]
+
+
+# ---------------------------------------------------------------- the scanned head on the user's own body
+
+def mirror_part(part):
+    """ARKit's front camera delivers a mirror image, so the scanned head has left and right the wrong way round."""
+    other = lambda n: n.replace("left", "?").replace("right", "left").replace("?", "right")
+    flip = np.array([-1.0, 1.0, 1.0])
+    return type(part)(part.points * flip, part.faces[:, ::-1].copy(), part.colours, {other(n): m * flip for n, m in part.moves.items()}, part.shine, part.source)
+
+
+def mirror_skin(skin: skins.Skin) -> skins.Skin:
+    places = skin.places.copy()
+    places[:, 0] = 1 - places[:, 0]
+    turned = lambda sheet: sheet[:, ::-1].copy()
+    return skins.Skin(skin.points * [-1, 1, 1], skin.faces[:, ::-1].copy(), places, turned(skin.colour), turned(skin.rough), turned(skin.height), skin.source, skin.tone)
+
+
+def seat(model, old: Person, new: Person, scale: float):
+    """Moves things on the head from the avatar (`old`, notebook 21) to the user's own body. `scale`: how much larger the
+    head really is than on the avatar. The bottom of the neck stays where it is on both."""
+    bone = bones(model)
+    one, two = (skeleton(model, p, p.stand).numpy().astype(float) for p in (old, new))
+    at, head = bone.index("c_neck"), bone.index("c_head")
+    a, b = Rotation.from_quat(one[head, 3:7]).as_matrix(), Rotation.from_quat(two[head, 3:7]).as_matrix()
+    turn = b @ a.T
+    return lambda p: ((p.reshape(-1, 3) - one[at, :3]) @ turn.T * scale + two[at, :3]).reshape(p.shape)
+
+
+def refit(points: np.ndarray, faces: np.ndarray, old: np.ndarray, new: np.ndarray, skin_faces: np.ndarray) -> np.ndarray:
+    """A garment made for one body, on another: every point keeps its distance to the skin. `old` and `new`: the points of
+    MHR for both bodies."""
+    _, same = np.unique(points.round(5), axis=0, return_inverse=True)
+    same = same.ravel()
+    one = np.empty((same.max() + 1, 3))
+    one[same] = points
+    links = head_scan._neighbours(same[faces], len(one))
+    which, share = _onto(one, old, skin_faces)
+    on = lambda values: np.einsum("nk,nkx->nx", share, values[skin_faces[which]])
+    away = ((one - on(old)) * on(outwards(old, skin_faces))).sum(1, keepdims=True)
+    for _ in range(10):
+        away = 0.5 * away + 0.5 * (links @ away)
+    moved = on(new) + np.maximum(away, 0.002) * on(outwards(new, skin_faces))
+    for _ in range(25):
+        moved = moved + 0.5 * (links @ moved - moved)
+        moved = moved - 0.51 * (links @ moved - moved)
+    return moved[same]
+
+
+@dataclass
+class Head:
+    """Eyes, lashes and all hair on the user's own body, ready for `studio.portrait`."""
+    parts: list
+    hair: np.ndarray
+    thick: np.ndarray
+
+
+def head_scale(data: dict, avatar) -> float:
+    """How much larger the head really is than on the avatar: there it was made smaller. Plus 2 %, because the sensor reads
+    a little short, also nearby."""
+    import eyes
+    to_head, _ = eyes.head_space(data, avatar)
+    return 1.02 * float(np.linalg.norm(np.diff(to_head(np.array([[0, 1.5, 0], [0, 1.6, 0]])), axis=0))) / 0.1
+
+
+def whole_head(model, folder_face, folder_avatar, folder_body, person: Person, pose: torch.Tensor, assets, down_much: float = 1.0) -> Head:
+    """Everything of the head but its skin, in the pose of the avatar (as put together in notebook 23)."""
+    import json
+
+    import body_join
+    weights = {"maskulin": 0.8, "berisi": 0.15}
+    data = json.loads((folder_face / "muka.json").read_text())
+    old, _, bust = reopen(folder_face / "badan.npz")
+    put = seat(model, old, person, head_scale(data, folder_avatar / "avatar.usdz"))
+    mover = Mover(model, person, pose, assets)
+    parts = {n: mirror_part(p) for n, p in body_join.load_parts(folder_face / "avatar_telinga.npz").items()}
+    kinds = {"bola_left": "eye", "bola_right": "eye", "bulu_left": "lash", "bulu_right": "lash"}
+    result = [(mover.with_head(put(parts[n].shaped(weights))), parts[n].faces, parts[n].colours, kind) for n, kind in kinds.items()]
+    hair, brows = np.load(folder_face / "rambut_rapi.npz")["helai"].astype(float), np.load(folder_face / "alis_kumis.npz")
+    strands = np.concatenate([hair, brows["helai"].astype(float)])
+    strands = body_join.carry(body_join.read_usdz(folder_avatar / "avatar.usdz")[0], strands.reshape(-1, 3), weights).reshape(strands.shape)
+    strands = mover.with_head(put(strands * [-1, 1, 1]))
+    return Head(result, strands, np.r_[np.full(len(hair), 0.00005), brows["tebal"]])

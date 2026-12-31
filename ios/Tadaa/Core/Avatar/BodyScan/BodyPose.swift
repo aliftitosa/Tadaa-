@@ -20,11 +20,22 @@ nonisolated enum BodyPose: Int, CaseIterable, Identifiable, Sendable {
         switch self {
         case .front: "Tangannya buka dikit"
         // Side photos in the training data have the arms straight down.
-        case .right: "Putar badan ke kiri, tangannya turunin"
-        case .back: "Putar lagi sampai membelakangi HP, tangannya buka dikit"
-        case .left: "Terakhir, putar sekali lagi, tangannya turunin"
+        // Shoulders instead of "turn left": nobody has to think about whose left, or about the mirror on the screen.
+        case .right: "Sekarang nyamping. Bahu kananmu yang deket HP, tangannya turunin"
+        case .back: "Lanjut, punggungmu yang ngadep HP, tangannya buka dikit"
+        case .left: "Terakhir, nyamping lagi. Gantian bahu kirimu yang deket HP, tangannya turunin"
         }
     }
 
     var isSide: Bool { self == .right || self == .left }
+
+    /// To which side of the camera image somebody looks in this pose. ARKit's front camera delivers a mirror image: with
+    /// the right shoulder near the phone, the nose points to the left of it.
+    var facing: BodyFacing? {
+        switch self {
+        case .right: .left
+        case .left: .right
+        case .front, .back: nil
+        }
+    }
 }

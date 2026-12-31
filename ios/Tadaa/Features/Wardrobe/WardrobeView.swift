@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// F8 – Lemari: dress the avatar that came out of the scan.
+/// F8, F9 – Lemari: dress the avatar that came out of the scan, and collect the user's own clothes.
 struct WardrobeView: View {
 
     @Environment(AvatarStore.self) private var avatar
     @Environment(AppRouter.self) private var router
+    @State private var items = ItemStore()
+    @State private var isScanning = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -15,6 +17,7 @@ struct WardrobeView: View {
 
             if avatar.isScanned {
                 AvatarStage(avatar: avatar)
+                ScannedItemsRow(store: items) { isScanning = true }
                 OutfitControls(avatar: avatar)
             } else {
                 VStack(spacing: 16) {
@@ -33,6 +36,8 @@ struct WardrobeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.tdBackground)
         .task { await avatar.load() }
+        .task { await items.load() }
+        .fullScreenCover(isPresented: $isScanning) { ItemScanView(store: items) }
     }
 }
 

@@ -71,8 +71,17 @@ nonisolated struct BodyPhoto: @unchecked Sendable {
             guard readings.count >= 20 else { return nil }
             // Depth runs along the lens; `direction` is scaled so that one unit of depth is its length.
             let ray = direction(to: point)
-            return Double(readings.sorted()[readings.count / 2]) * hypot(ray.x, ray.z)
+            return Self.straight(Double(readings.sorted()[readings.count / 2])) * hypot(ray.x, ray.z)
         }
+    }
+
+    /// The TrueDepth sensor is made for faces nearby and reads too short further away: a fixed amount is missing in one
+    /// divided by the distance, so 2 % at arm's length becomes 13 % at two metres. Found with an object of known size and
+    /// a person of known height on one iPhone; check it again on other models (`straighten` in `ml/scripts/shape.py`).
+    private static let missing = 0.067
+
+    private static func straight(_ metres: Double) -> Double {
+        1 / max(1 / metres - missing, 0.05)
     }
 
     /// The whole depth image, turned upright like the photo.
