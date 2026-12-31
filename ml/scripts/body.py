@@ -34,7 +34,9 @@ class Person:
 
 def load(folder, correct: bool = True):
     from mhr import MHR
-    return MHR.from_files(folder=folder, device=torch.device("cpu"), lod=1, wants_pose_correctives=correct)
+    model = MHR.from_files(folder=folder, device=torch.device("cpu"), lod=1, wants_pose_correctives=correct)
+    model.folder = folder
+    return model
 
 
 def save(file, person: Person, pose: torch.Tensor, bust: "Bust") -> None:

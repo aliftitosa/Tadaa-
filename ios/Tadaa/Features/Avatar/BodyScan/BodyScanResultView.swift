@@ -7,6 +7,9 @@ struct BodyScanResultView: View {
     let correctHeight: (Double) -> Void
     let retry: () -> Void
     let use: () -> Void
+    #if DEBUG
+    var shots: [BodyPose: BodyShot] = [:]
+    #endif
 
     /// Only set once the user corrects it.
     @State private var height: Double?
@@ -37,6 +40,7 @@ struct BodyScanResultView: View {
 
             #if DEBUG
             FaceExportRow(face: result.face)
+            BodyExportRow(shots: shots, height: heightBinding.wrappedValue)
             #endif
 
             ScrollView {

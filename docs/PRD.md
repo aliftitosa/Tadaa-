@@ -46,6 +46,7 @@ Sebagai user, aku cukup scan, lalu melihat diriku dalam bentuk 3D.
 - [ ] Tiap komponen kepala punya model sendiri: muka, mata, kelopak, rambut, telinga, leher
 - [ ] Setiap langkah dipandu tiga cara sekaligus: garis titik-titik yang memeragakan gerakannya, teks, dan suara
 - [ ] Ukuran dan postur avatar mengikuti hasil scan
+- [ ] Bahu, dada, perut, pinggang, pinggul, dan bokong berbentuk seperti aslinya; lingkarnya meleset paling banyak 2 cm dari meteran
 - [ ] Muka bisa di-scan ulang tanpa mengulang badan
 - [ ] Foto diambil otomatis begitu posisinya pas, tanpa menekan tombol
 - [ ] Warna kulit dan rambut diambil dari foto

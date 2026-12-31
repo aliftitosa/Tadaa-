@@ -19,7 +19,7 @@ Kalau kode yang diminta bertentangan dengan PRD atau SDD, berhenti dan tanyakan 
 5. Inference ML dan render gambar berjalan di luar main actor. View hanya membaca state dari model `@Observable`.
 6. Warna, font, dan radius hanya dari `Core/DesignSystem`. Tidak ada hex di dalam view.
 7. Semua teks UI masuk `Localizable.xcstrings`, dalam bahasa Indonesia santai sesuai desain.
-8. Foto dan data wajah atau badan tidak boleh dikirim ke jaringan. Ekspor muka untuk notebook hanya ada di build DEBUG. Tambahkan dependency baru hanya setelah ditanyakan.
+8. Foto dan data wajah atau badan tidak boleh dikirim ke jaringan. Ekspor muka dan badan untuk notebook hanya ada di build DEBUG. Tambahkan dependency baru hanya setelah ditanyakan.
 9. Jangan commit `_local/`, model ViT (> 100 MB), atau `Config.xcconfig` (berisi Facebook App ID).
 10. AI assistant tidak menjalankan `git commit`, `git push`, atau operasi git lain yang mengubah history. Alif yang commit dan push sendiri lewat GitHub Desktop. Cukup ubah file, lalu sebutkan ringkasan perubahan dan saran pesan commit.
 

@@ -17,10 +17,7 @@ struct BodyScanView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if let result = model.result, model.phase == .done {
-                BodyScanResultView(result: result, correctHeight: model.correctHeight, retry: model.restart) {
-                    onFinish(result)
-                    dismiss()
-                }
+                resultView(for: result)
             } else if model.part == .head, model.phase == .done, let face = model.face {
                 HeadScanResultView(face: face, retry: model.restart) { dismiss() }
             } else {
@@ -57,6 +54,17 @@ struct BodyScanView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             model.close()
         }
+    }
+
+    private func resultView(for result: BodyScanResult) -> BodyScanResultView {
+        var view = BodyScanResultView(result: result, correctHeight: model.correctHeight, retry: model.restart) {
+            onFinish(result)
+            dismiss()
+        }
+        #if DEBUG
+        view.shots = model.shots
+        #endif
+        return view
     }
 }
 

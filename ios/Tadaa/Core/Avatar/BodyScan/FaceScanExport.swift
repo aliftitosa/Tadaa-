@@ -83,7 +83,7 @@ struct FaceScanExport: Encodable {
         return url
     }
 
-    private static func jpeg(_ image: CGImage) -> Data? {
+    nonisolated static func jpeg(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else {
             return nil

@@ -41,6 +41,10 @@ final class BodyScanViewModel {
     private(set) var phase: Phase = .starting
     private(set) var result: BodyScanResult?
     private(set) var preview: CGImage?
+    #if DEBUG
+    /// The full photos behind the result, for the notebooks.
+    private(set) var shots: [BodyPose: BodyShot] = [:]
+    #endif
 
     private let camera = BodyCamera()
     private let photoMaker = BodyPhotoMaker()
@@ -84,6 +88,9 @@ final class BodyScanViewModel {
     func begin() {
         scan?.cancel()
         result = nil
+        #if DEBUG
+        shots = [:]
+        #endif
         latest = nil
         eyeDistances = []
         faceProgress = 0
@@ -159,6 +166,9 @@ final class BodyScanViewModel {
             for pose in BodyPose.allCases {
                 let (photo, view) = try await photograph(pose)
                 views[pose] = view
+                #if DEBUG
+                shots[pose] = await scanner.shot(from: photo)
+                #endif
                 if pose == .back {
                     face.back = FaceShot(back: photo)
                     self.face = face

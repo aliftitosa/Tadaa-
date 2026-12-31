@@ -35,6 +35,12 @@ actor BodyScanner {
         return BodyView(silhouette: silhouette, isMirrored: isMirrored)
     }
 
+    #if DEBUG
+    func shot(from photo: BodyPhoto) -> BodyShot? {
+        BodyShot(photo)
+    }
+    #endif
+
     func height(of view: BodyView, in photo: BodyPhoto, eyeDistance: Double) throws -> Double {
         try BodyHeight.estimate(photo: photo, silhouette: view.silhouette, eyeDistance: eyeDistance)
     }

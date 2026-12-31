@@ -52,7 +52,7 @@ struct BodyScanPanel: View {
         case .starting: "Pegang HP di depan muka"
         case .face(let pose, .turnMore): pose.instruction
         case .face(_, let hint): hint?.message ?? "Pas! Tahan…"
-        case .introducingBody: "Mukanya beres! Sandarin HP-nya, terus mundur"
+        case .introducingBody: "Mukanya beres! Pakai baju yang ngepas, sandarin HP-nya, terus mundur"
         case .denied: "Tadaa butuh izin kamera"
         case .unsupported: "iPhone ini belum bisa mengukur badan"
         case .cameraFailed: "Kameranya nggak kebuka"
