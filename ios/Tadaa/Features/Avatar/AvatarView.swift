@@ -19,8 +19,10 @@ struct AvatarView: View {
             if avatar.isScanned {
                 AvatarStage(avatar: avatar)
                 HStack(spacing: 12) {
-                    Button("Kurang mirip?") { isCorrecting = true }
-                        .buttonStyle(.tdSecondary)
+                    if !avatar.hasTwin {
+                        Button("Kurang mirip?") { isCorrecting = true }
+                            .buttonStyle(.tdSecondary)
+                    }
                     Button("Scan ulang", systemImage: "camera.viewfinder") { isChoosing = true }
                         .buttonStyle(.tdPrimary)
                         .confirmationDialog("Mau scan apa?", isPresented: $isChoosing, titleVisibility: .visible) {
@@ -32,6 +34,9 @@ struct AvatarView: View {
             } else {
                 AvatarIntro(isReady: avatar.state == .ready) { scan = .everything }
             }
+            #if DEBUG
+            TwinImportRow(avatar: avatar)
+            #endif
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

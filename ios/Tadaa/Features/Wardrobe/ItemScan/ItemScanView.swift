@@ -1,23 +1,20 @@
 import SwiftUI
 
-/// F9 – puts something of the user into the wardrobe: pick what it is, then photograph or scan it.
+/// F9 – puts something of the user into the wardrobe. The camera opens at once and sees by itself what it is; clothes are
+/// photographed from above, stiff things are scanned all around.
 struct ItemScanView: View {
 
     let store: ItemStore
 
-    @State private var kind: ItemKind?
+    @State private var stiff: ItemKind?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
-            if let kind {
-                if kind.isFabric {
-                    FlatScanView(kind: kind, store: store) { dismiss() }
-                } else {
-                    ObjectScanView(kind: kind, store: store) { dismiss() }
-                }
+            if let stiff {
+                ObjectScanView(kind: stiff, store: store) { dismiss() }
             } else {
-                ItemKindPicker(choose: { kind = $0 })
+                FlatScanView(store: store, scanAround: { stiff = $0 }, onFinish: { dismiss() })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

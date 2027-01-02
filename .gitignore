@@ -6,6 +6,7 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 build/
+.build/
 
 # Local-only data: datasets, raw checkpoints, Create ML projects, design sources
 _local/

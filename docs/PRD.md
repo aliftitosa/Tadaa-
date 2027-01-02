@@ -85,13 +85,14 @@ Dibiarkan seperti sekarang sampai posisinya di produk ini diputuskan.
 
 - [ ] User memadukan atasan, bawahan, sepatu, topi, dan aksesori di avatarnya
 - [ ] Barang yang dipakai mengikuti bentuk badan dan postur avatar
+- [ ] Tap barang di Lemari langsung memakaikannya di avatar asli, dengan progres dan keterangan pas atau longgar per bagian
 - [ ] Baju bawaan tersedia sebagai contoh sebelum user punya koleksi sendiri
 
 ### F9 — Scan barang ke Lemari
 
 Sebagai user, aku memfoto atau men-scan baju, celana, sepatu, atau aksesoriku dan melihatnya dipakai avatarku, dengan ukuran aslinya.
 
-- [ ] User memilih jenis barang dengan sekali tap, tanpa mengetik
+- [ ] App mengenali sendiri jenis barangnya dari foto; user cukup membetulkan kalau salah, dan hanya ditanya kalau app kurang yakin
 - [ ] Baju dan celana cukup difoto dari atas; latar dibuang otomatis dan hasil potongannya dicek user dulu
 - [ ] Ukuran baju terbaca dari foto tanpa meteran, salah paling banyak 1,5 cm untuk lebar dada dan panjang
 - [ ] Sepatu dan aksesori di-scan muter jadi model 3D; di iPhone tanpa LiDAR ada penjelasan yang jelas

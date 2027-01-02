@@ -1,7 +1,6 @@
 import Foundation
 import RealityKit
 import UIKit
-import simd
 
 /// Loads the avatar with its face, hair and clothes, and applies body shapes to all of them.
 /// Add `root` to a `RealityView`.
@@ -92,11 +91,6 @@ final class AvatarRig {
     func apply(_ appearance: Appearance) {
         self.appearance = appearance
         applyColors()
-    }
-
-    /// Turns the avatar around its vertical axis.
-    func turn(to radians: Float) {
-        root.orientation = simd_quatf(angle: radians, axis: [0, 1, 0])
     }
 
     // MARK: Colours

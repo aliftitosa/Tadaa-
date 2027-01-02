@@ -38,6 +38,22 @@ struct TadaaApp: App {
             .environment(avatar)
             .preferredColorScheme(appearance.colorScheme)
             .tint(Color.tdAccent)
+            #if DEBUG
+            .onOpenURL { file in Task { await openTwin(file) } }
+            #endif
         }
     }
+
+    #if DEBUG
+    /// Development only: `avatar.tadaa` that arrives by AirDrop or from Files opens here at once, without the file picker.
+    private func openTwin(_ file: URL) async {
+        router.selectedTab = .avatar
+        await avatar.load()                 // or the old avatar could still appear on top of the new one
+        do {
+            try await avatar.useTwin(from: file)
+        } catch {
+            print("Twin avatar failed: \(error)")
+        }
+    }
+    #endif
 }

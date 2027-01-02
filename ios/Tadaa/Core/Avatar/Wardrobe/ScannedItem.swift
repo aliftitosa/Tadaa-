@@ -11,6 +11,8 @@ nonisolated struct ScannedItem: Codable, Identifiable, Hashable, Sendable {
     let scale: Double?
     /// What the camera saw of a sheet of white paper, 0...255. With it the lamp can be taken out of the colours.
     let white: [Double]?
+    /// Centimetres, only when somebody knows them better than the photo.
+    var sizes: [String: Double]?
 
     nonisolated enum CodingKeys: String, CodingKey {
         case id
@@ -19,6 +21,7 @@ nonisolated struct ScannedItem: Codable, Identifiable, Hashable, Sendable {
         case date = "tanggal"
         case scale = "skala"
         case white = "putih"
+        case sizes = "ukuran"
     }
 }
 

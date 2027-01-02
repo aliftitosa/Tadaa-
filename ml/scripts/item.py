@@ -105,6 +105,20 @@ def read(folder: Path) -> Item:
     return Item(about["nama"], about["jenis"], front, back, sizes, about.get("putih") is not None)
 
 
+def dress(who: cloth.Wearer, items: list[Item], shoes=None, say=print) -> list[tuple[cloth.Garment, Item]]:
+    """Puts items on one after the other, from the inside out: trousers, shirt, jacket. `shoes`: from `things.wear_shoes`."""
+    layer, worn = who, []
+    for one in items:
+        g = one.garment()
+        (cloth.put_on_shirt if g.is_top else cloth.put_on_trousers)(g, layer)
+        meets = cloth.skin_of(g, layer) + ([] if g.is_top or shoes is None else shoes.shapes(g, who))
+        cloth.drape(g, meets, seconds=1.6, say=lambda *_: None)
+        say("dipakai:", one.name)
+        worn.append((g, one))
+        layer = cloth.dressed(layer, g)
+    return worn
+
+
 # ---------------------------------------------------------------- the garment without the floor
 
 MODEL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx"      # DIS, Apache 2.0, 179 MB

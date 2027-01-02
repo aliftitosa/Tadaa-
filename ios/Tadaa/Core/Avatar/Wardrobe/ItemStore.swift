@@ -40,6 +40,29 @@ final class ItemStore {
         root.appending(path: item.id.uuidString, directoryHint: .isDirectory)
     }
 
+    /// Items that came along with the avatar: "barang/<id>/<file>" -> content. Those already here stay as they are.
+    @concurrent
+    static func adopt(_ files: [String: Data]) async throws -> [ScannedItem] {
+        let known = [ItemFile.about, ItemFile.front, ItemFile.frontMask, ItemFile.back, ItemFile.backMask, ItemFile.picture]
+        var folders: [UUID: [String: Data]] = [:]
+        for (path, data) in files {
+            let parts = path.split(separator: "/").map(String.init)
+            guard parts.count == 3, let id = UUID(uuidString: parts[1]), known.contains(parts[2]) else { continue }
+            folders[id, default: [:]][parts[2]] = data
+        }
+        var items: [ScannedItem] = []
+        for (id, content) in folders {
+            guard let about = content[ItemFile.about], let item = try? JSONDecoder().decode(ScannedItem.self, from: about), item.id == id else { continue }
+            if !FileManager.default.fileExists(atPath: folder(of: item).path(percentEncoded: false)) {
+                try await write(item) { folder in
+                    for (name, data) in content where name != ItemFile.about { try save(data, to: folder.appending(path: name)) }
+                }
+            }
+            items.append(item)
+        }
+        return items.sorted { $0.name < $1.name }
+    }
+
     private func name(for kind: ItemKind) -> String {
         "\(kind.title) \(items.count(where: { $0.kind == kind }) + 1)"
     }

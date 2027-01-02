@@ -3,4 +3,6 @@ nonisolated enum AvatarError: Error {
     case missingBlendShapes
     /// `avatar_ukuran.json` is missing or does not match this version of the app.
     case missingMeasurements
+    /// The light around the avatar could not be drawn.
+    case missingStudio
 }

@@ -139,7 +139,7 @@ def _usdz(path: Path) -> list:
             if seen.HasConnectedSource():
                 file = UsdShade.Shader(seen.GetConnectedSources()[0][0].source.GetPrim()).GetInput("file").Get()
                 with zipfile.ZipFile(path) as package:
-                    name = next(n for n in package.namelist() if n.endswith(Path(file.path).name))
+                    name = next(n for n in package.namelist() if Path(n).name == Path(file.path).name)
                     picture, colour = Image.open(io.BytesIO(package.read(name))).convert("RGB"), np.ones(3)
             elif seen.Get() is not None:
                 colour = np.array(seen.Get(), float)
@@ -182,30 +182,35 @@ class Shoes:
     def shapes(self, g: cloth.Garment, who: cloth.Wearer) -> list:
         """What trouser legs fall on: the shoes, without their openings."""
         result = []
-        for s, thing in self.pair.items():
-            points = thing.points
-            hull = ConvexHull(points)
-            faces, middle = hull.simplices.copy(), points[hull.vertices].mean(0)
-            a, b, c = (points[faces[:, k]] for k in range(3))
-            inwards = (np.cross(b - a, c - a) * ((a + b + c) / 3 - middle)).sum(1) < 0
-            faces[inwards] = faces[inwards][:, ::-1]
-            for _ in range(12):                                 # long triangles are halved until cloth feels a smooth surface
-                ends = points[np.roll(faces, -1, axis=1)] - points[faces]
-                long = np.linalg.norm(ends, axis=2)
-                split = long.max(1) > 0.014
-                if not split.any():
-                    break
-                at = long.argmax(1)[split]
-                f, row = faces[split], np.arange(split.sum())
-                p, q, r = f[row, at], f[row, (at + 1) % 3], f[row, (at + 2) % 3]
-                side, new = np.unique(np.sort(np.column_stack([p, q]), axis=1), axis=0, return_inverse=True)
-                new = len(points) + new.ravel()
-                points = np.vstack([points, points[side].mean(1)])
-                faces = np.vstack([faces[~split], np.column_stack([p, new, r]), np.column_stack([new, q, r])])
-            used, faces = np.unique(faces, return_inverse=True)
-            points, faces = points[used], faces.reshape(-1, 3)
+        for s in self.pair:
+            points, faces = self.felt(s)
             result.append(cloth.Shape(faces, [points] * 2, [(g.on(f"depan_{s}", f"belakang_{s}"), np.ones(len(points), bool))]))
         return result
+
+    def felt(self, side: str) -> tuple[np.ndarray, np.ndarray]:
+        """Points and triangles of one shoe as cloth feels it."""
+        points = self.pair[side].points
+        hull = ConvexHull(points)
+        faces, middle = hull.simplices.copy(), points[hull.vertices].mean(0)
+        a, b, c = (points[faces[:, k]] for k in range(3))
+        inwards = (np.cross(b - a, c - a) * ((a + b + c) / 3 - middle)).sum(1) < 0
+        faces[inwards] = faces[inwards][:, ::-1]
+        for _ in range(12):                                 # long triangles are halved until cloth feels a smooth surface
+            ends = points[np.roll(faces, -1, axis=1)] - points[faces]
+            long = np.linalg.norm(ends, axis=2)
+            split = long.max(1) > 0.014
+            if not split.any():
+                break
+            at = long.argmax(1)[split]
+            f, row = faces[split], np.arange(split.sum())
+            p, q, r = f[row, at], f[row, (at + 1) % 3], f[row, (at + 2) % 3]
+            side, new = np.unique(np.sort(np.column_stack([p, q]), axis=1), axis=0, return_inverse=True)
+            new = len(points) + new.ravel()
+            points = np.vstack([points, points[side].mean(1)])
+            faces = np.vstack([faces[~split], np.column_stack([p, new, r]), np.column_stack([new, q, r])])
+        used, faces = np.unique(faces, return_inverse=True)
+        points, faces = points[used], faces.reshape(-1, 3)
+        return points, faces
 
 
 def wear_shoes(shoe: Thing, who: cloth.Wearer, side: str = "r") -> Shoes:

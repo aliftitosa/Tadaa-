@@ -1,52 +1,62 @@
 import SwiftUI
 
-/// F9 – what is being scanned. One tap, no typing: it decides how the item is photographed and which fabric it gets.
+/// F9 – what the app thinks a garment is, and the way to correct it. When the app is not sure, its best guesses come first.
 struct ItemKindPicker: View {
 
-    let choose: (ItemKind) -> Void
+    @Binding var kind: ItemKind?
+    let guess: ItemGuess?
+
+    private var likely: [ItemKind] { (guess?.kinds ?? []).filter(\.isFabric) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                Text("Mau masukin apa?")
-                    .font(.tdDisplay(36))
+        VStack(alignment: .leading, spacing: 8) {
+            if let kind {
+                HStack(spacing: 12) {
+                    Label(kind.title, systemImage: "sparkles")
+                        .font(.tdBody(17, weight: .bold))
+                        .foregroundStyle(Color.tdText)
+                    Menu("Bukan ini?") { FabricOptions(kind: $kind) }
+                        .font(.tdBody(15, weight: .semiBold))
+                        .foregroundStyle(Color.tdAccent)
+                        .frame(minHeight: 44)
+                }
+            } else {
+                Text(question)
+                    .font(.tdBody(15, weight: .semiBold))
                     .foregroundStyle(Color.tdText)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.trailing, 56)         // room for the close button
-                ItemKindGrid(title: "Difoto dari atas", kinds: ItemKind.allCases.filter(\.isFabric), choose: choose)
-                ItemKindGrid(title: "Discan muter", kinds: ItemKind.allCases.filter { !$0.isFabric }, choose: choose)
+                HStack(spacing: 8) {
+                    ForEach(likely) { option in
+                        TDChoiceChip(title: option.title, isSelected: false) { kind = option }
+                    }
+                    Menu(likely.isEmpty ? "Pilih jenisnya" : "Lainnya") { FabricOptions(kind: $kind) }
+                        .font(.tdBody(15, weight: .semiBold))
+                        .foregroundStyle(Color.tdAccent)
+                        .frame(minHeight: 44)
+                }
             }
-            .padding(16)
-            .padding(.top, 8)
         }
+    }
+
+    private var question: String {
+        guess?.isUnsupported == true
+            ? "Kayaknya dress, rok, atau kaos dalam. Avatar belum bisa pakai yang itu. Atau ini sebenarnya:"
+            : "Ini apa, ya? Aku kurang yakin."
     }
 }
 
-private struct ItemKindGrid: View {
-    let title: LocalizedStringKey
-    let kinds: [ItemKind]
-    let choose: (ItemKind) -> Void
+private struct FabricOptions: View {
+    @Binding var kind: ItemKind?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.tdBody(15, weight: .semiBold))
-                .foregroundStyle(Color.tdTextMuted)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                ForEach(kinds) { kind in
-                    Button(kind.title) { choose(kind) }
-                        .font(.tdBody(17, weight: .bold))
-                        .foregroundStyle(Color.tdText)
-                        .frame(maxWidth: .infinity, minHeight: 72)
-                        .background(Color.tdSurface, in: .rect(cornerRadius: 20))
-                        .buttonStyle(.plain)
-                }
-            }
+        ForEach(ItemKind.allCases.filter(\.isFabric)) { option in
+            Button(option.title) { kind = option }
         }
     }
 }
 
 #Preview {
-    ItemKindPicker(choose: { _ in })
+    @Previewable @State var kind: ItemKind?
+    ItemKindPicker(kind: $kind, guess: ItemGuess(["kaos": 0.45, "sweater": 0.4, "kemeja": 0.1]))
+        .padding()
         .background(Color.tdBackground)
 }

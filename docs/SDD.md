@@ -58,6 +58,8 @@ ios/Tadaa/
 └── Resources/           Avatar/, MLModels/, Fonts/, Voice/ (rekaman panduan scan)
 ```
 
+Di sebelahnya ada `ios/Packages/TadaaCloth/`: simulasi kain sebagai package lokal buatan sendiri, tanpa dependency luar. Alasannya satu: hitungannya harus tetap dioptimasi (`-O`) waktu app di-build mode Debug, kalau tidak, satu baju butuh bermenit-menit. Isinya Swift murni tanpa RealityKit, jadi bisa dites di mana saja (`swift test`).
+
 `Reveal/` (F4, F5), `Story/` (F6), dan `Persistence/` dibuat saat fiturnya dikerjakan.
 
 ## Avatar dari scan (F2)
@@ -90,6 +92,16 @@ Mengurangi hasil yang meleset, dari yang paling dulu dikerjakan:
 - Pakai tinggi yang pernah dikoreksi. Berikutnya, tawarkan tinggi dari app Kesehatan (HealthKit).
 - Gaya rambut dari model sendiri, dengan mask rambut dari `FaceAnalysis` sebagai input.
 - "Kurang mirip?" tetap ada, tapi hanya untuk tinggi, rambut, dan warna.
+
+### Avatar asli di iPhone
+
+Avatar dari notebook dipindah ke app dalam tiga tahap:
+
+1. **Tampil.** Notebook 27 (`phone.py`) menyimpan avatar jadi satu `avatar_iphone.usdz` sekitar 60 MB, 1,5 juta segitiga. Rambut 100 ribu helai jadi 26 ribu pita yang lebih lebar, kulit kepala di bawahnya digelapkan, dan relief kulit jadi normal map. Di build DEBUG filenya dipilih lewat `TwinImportRow`, disimpan di `Application Support/Avatar/`, dan ditampilkan `TwinAvatar` dengan lampu studio (`AvatarStudio`). Selama file ini ada, avatar lama (`AvatarRig`) disembunyikan.
+2. **Berpakaian.** Simulasi kain (`cloth.py`) ditulis ulang untuk iPhone, supaya barang di Lemari bisa langsung dipakai.
+3. **Dibuat di iPhone.** Badan, muka, dan rambut dihitung dari scan tanpa Mac.
+
+iOS 27 membawa simulasi kain, tembus cahaya kulit, dan shader rambut di RealityKit ([WWDC26](https://developer.apple.com/videos/play/wwdc2026/279/)). Target sekarang masih iOS 26, jadi fitur itu dicoba setelah tahap 1 terbukti lancar.
 
 ## Tadaa! dan Foundation Models (F4)
 
@@ -251,15 +263,31 @@ Barang user dibagi dua, karena kain dan benda kaku butuh cara berbeda:
 | Tampilan | Foto aslinya dibengkokkan ke tiap potong pola (`item.prints`) | Tekstur dari scan |
 | Pas atau tidak | Selisih ukuran baju dan badan, plus peta tarikan kain | Panjang dalam sepatu lawan panjang kaki |
 
-Urutan untuk kain: user memilih jenis (sekali tap) → foto lurus dan berskala → Vision memisahkan baju dari lantai → titik sudut jahitan dicari dari garis tepi (`item.mark`) → ukuran dalam cm → pola → simulasi → foto jadi kain.
+Urutan untuk kain: foto lurus dan berskala → Vision memisahkan baju dari lantai → `ItemRecognizer` mengenali jenisnya → titik sudut jahitan dicari dari garis tepi (`item.mark`) → ukuran dalam cm → pola → simulasi → foto jadi kain.
 
 Tiap barang disimpan di `Application Support/Lemari/<id>/`: `barang.json`, foto dan maskernya, atau `model.usdz`. Nama kunci di `barang.json` sama dengan yang dibaca `ml/scripts/item.py`. Tidak ada yang dikirim ke jaringan.
+
+**Kepala yang rata** (`calm.py`, notebook 27). Sensor TrueDepth meninggalkan gelombang 1–2 cm di permukaan, yang baru kelihatan di bawah satu lampu keras seperti di iPhone. `calm.head` menghaluskan pipi, dahi, rahang, dan leher, menjaga mata, hidung, dan bibir, dan mengganti lipatan kuping dengan kuping yang rapi dalam ukuran dan letak aslinya. Rambut, alis, dan bulu mata ikut bergeser.
+
+**Ukuran kepala dan leher** (`proportion.py`, dipanggil `calm.head`). Saat dipasang ke badan contoh, kepala ikut membesar 5,8%, sedangkan leher dari foto dekat terlalu kurus. Keduanya diukur ulang: kepala dari scan TrueDepth jarak dekat, lebar leher dari foto badan tampak depan. Anggukan kepala dari foto badan nggak dipakai, jadi avatar selalu menatap lurus.
+
+**Kenali jenis barang** (`kinds.py`, notebook 28). `ItemKindClassifier` adalah EfficientNet-B0 (lisensi bebas) yang bagian atasnya dilatih ulang dengan clothing-dataset (CC0, 5.074 foto baju di rumah orang). Label yang meragukan boleh punya lebih dari satu jawaban. Foto belajar dan foto ujian dipisah per pemotret. Kalau yakinnya di bawah 60%, app menampilkan tiga tebakan teratas dan user yang memilih. Kacamata, jam, dan tas belum dikenali, jadi dipilih dari menu. Kalau modelnya tidak ada di build, app selalu bertanya.
 
 **Simulasi kain** (`cloth.py`, notebook 24). Kain punya berat, melar, dan kaku sesuai bahannya, memakai projective dynamics dan quadratic bending. Badan mulai dengan tangan terbuka lalu turun ke pose santai selama kain jatuh. Baju luar merasakan baju dalam sebagai badan yang sedikit lebih tebal (`dressed`), karena yang di luar menekan lipatan di dalamnya.
 
 **Warna** (`colours.py`, notebook 25). Lampu mewarnai foto. Kertas A4 putih di samping baju (`PaperFinder`) memberi tahu seberapa banyak, jadi warna lampu bisa dibuang. Kulit harus dikoreksi dengan cara yang sama sebelum dibandingkan. Nilai cocok memakai beda terang, hubungan arah warna, dan jarak ke warna kulit; ini patokan dari riset, bukan aturan, dan selalu disertai alasannya.
 
-Batas yang diketahui: jahitan bahu tidak kelihatan di garis tepi, jadi letaknya bisa meleset sekitar 2,5 cm; tudung dan kerah lipat belum dibentuk; kain tidak bertabrakan dengan dirinya sendiri; Object Capture dilaporkan gagal di iPhone 17 Pro dengan iOS 26. Simulasi dan pemasangan masih berjalan di notebook, belum di app.
+Batas yang diketahui: jahitan bahu tidak kelihatan di garis tepi, jadi letaknya bisa meleset sekitar 2,5 cm; tudung dan kerah lipat belum dibentuk; kain tidak bertabrakan dengan dirinya sendiri; Object Capture dilaporkan gagal di iPhone 17 Pro dengan iOS 26. Benda kaku (sepatu, kacamata, jam) masih dipasang di notebook, belum di app.
+
+**Di iPhone** (F8). `TadaaCloth` adalah terjemahan Swift dari `cloth.py` dan `item.py`; pola dan titik awalnya identik, hasil jatuhnya berbeda median 0,4–1 cm dari versi Python. Alurnya:
+
+1. `phone.pack` (notebook 27) menulis `avatar.tadaa`: `avatar.usdz` dengan badan utuh berdalaman polos, badan yang dirasakan kain (9 pose, sendi, bagian badan, bentuk sepatu), ukuran badan, dan barang awal.
+2. `TwinAvatar` menyimpan dan membukanya. `FittingBody` adalah badan untuk kain, `SkinPart` adalah kulit yang digambar.
+3. User mengetuk barang di Lemari → `AvatarStore.toggle` → `FittingRoom.dress`, jauh dari main actor: foto → sudut jahitan → ukuran → pola → jatuh → permukaan tebal dengan foto sebagai kain.
+4. `ClothModel` membuat mesh dan teksturnya. Kulit yang tertutup baju tidak digambar.
+5. `FallenClothes` mengingat letak kain per urutan pakaian di folder Caches, jadi outfit yang sama tidak dihitung ulang, dan jaket di atas kaos yang sudah pernah dipakai cukup menghitung jaketnya.
+
+Yang dipakai maksimal satu bawahan, satu atasan, dan satu luaran. Pilihan baru membatalkan hitungan yang sedang jalan. Kalau hasil jatuhnya berubah karena kodenya berubah, naikkan `Dressing.version`.
 
 Posisi tulang untuk memotong baju diambil dari `bone_poses`, bukan `rest_bone_heads`, karena titik nolnya berbeda dari `vertices`. Topologi `smplx` tidak dipakai karena lisensinya non-komersial.
 

@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		449DCC3B30E8F888003208E8 /* TadaaCloth in Frameworks */ = {isa = PBXBuildFile; productRef = 449DCC3A30E8F888003208E8 /* TadaaCloth */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		44A0CBCA304FCF4B00A1279B /* Tadaa.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tadaa.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		44A0CC10305B000100A1279B /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
@@ -24,6 +28,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				449DCC3B30E8F888003208E8 /* TadaaCloth in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -67,6 +72,7 @@
 			);
 			name = Tadaa;
 			packageProductDependencies = (
+				449DCC3A30E8F888003208E8 /* TadaaCloth */,
 			);
 			productName = Tadaa;
 			productReference = 44A0CBCA304FCF4B00A1279B /* Tadaa.app */;
@@ -96,6 +102,9 @@
 			);
 			mainGroup = 44A0CBC1304FCF4B00A1279B;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				449DCC3930E8F888003208E8 /* XCLocalSwiftPackageReference "Packages/TadaaCloth" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 44A0CBCB304FCF4B00A1279B /* Products */;
 			projectDirPath = "";
@@ -340,6 +349,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		449DCC3930E8F888003208E8 /* XCLocalSwiftPackageReference "Packages/TadaaCloth" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TadaaCloth;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		449DCC3A30E8F888003208E8 /* TadaaCloth */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TadaaCloth;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 44A0CBC2304FCF4B00A1279B /* Project object */;
 }

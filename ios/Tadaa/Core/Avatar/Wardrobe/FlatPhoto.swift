@@ -16,6 +16,8 @@ nonisolated struct FlatPhoto: Sendable {
     /// The garment without the floor, for the wardrobe.
     let picture: Data
     let white: [Double]?
+    /// Where the garment is in the photo, with some floor around it; pixels from the top left.
+    let place: CGRect
 
     /// `image` is already straightened to `scale`.
     @concurrent
@@ -36,11 +38,19 @@ nonisolated struct FlatPhoto: Sendable {
               let photo = data(of: image, as: .jpeg, quality: 0.92), let mask = data(of: maskImage, as: .png),
               let picture = data(of: pictureImage, as: .png)
         else { throw ItemScanError.camera }
-        return FlatPhoto(photo: photo, mask: mask, picture: picture, white: PaperFinder.white(in: image))
+        return FlatPhoto(photo: photo, mask: mask, picture: picture, white: PaperFinder.white(in: image), place: place(of: garment.box, in: image))
+    }
+
+    /// `box` counts in shares of the picture, 0...1.
+    private static func place(of box: CGRect, in image: CGImage) -> CGRect {
+        let (width, height) = (CGFloat(image.width), CGFloat(image.height))
+        let tight = CGRect(x: box.minX * width, y: box.minY * height, width: box.width * width, height: box.height * height)
+        let margin = -0.06 * max(tight.width, tight.height)
+        return tight.insetBy(dx: margin, dy: margin).intersection(CGRect(x: 0, y: 0, width: width, height: height)).integral
     }
 
     /// Other things on the floor are objects too; the garment is the largest one.
-    private static func largest(in mask: CVPixelBuffer) -> (label: Int, touchesEdge: Bool)? {
+    private static func largest(in mask: CVPixelBuffer) -> (label: Int, touchesEdge: Bool, box: CGRect)? {
         CVPixelBufferLockBaseAddress(mask, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(mask)?.assumingMemoryBound(to: UInt8.self) else { return nil }
@@ -55,7 +65,17 @@ nonisolated struct FlatPhoto: Sendable {
             }
         }
         guard let label = (1..<256).max(by: { count[$0] < count[$1] }), count[label] > width * height / 50 else { return nil }
-        return (label, edge[label] > (width + height) / 50)
+        var (left, right, top, low) = (width, 0, height, 0)
+        for y in 0..<height {
+            for x in 0..<width where Int(base[y * row + x]) == label {
+                (left, right, top, low) = (min(left, x), max(right, x + 1), min(top, y), max(low, y + 1))
+            }
+        }
+        let box = CGRect(
+            x: CGFloat(left) / CGFloat(width), y: CGFloat(top) / CGFloat(height),
+            width: CGFloat(right - left) / CGFloat(width), height: CGFloat(low - top) / CGFloat(height)
+        )
+        return (label, edge[label] > (width + height) / 50, box)
     }
 
     private static func data(of image: CGImage, as type: UTType, quality: Double = 1) -> Data? {

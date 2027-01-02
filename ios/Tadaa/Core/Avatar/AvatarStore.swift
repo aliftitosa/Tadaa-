@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+import RealityKit
+import simd
+import TadaaCloth
 
 /// The user's avatar, shared by the Avatar tab (F2) and Lemari (F8). Everything is remembered on this iPhone only.
 @Observable
@@ -7,6 +10,11 @@ final class AvatarStore {
 
     enum State {
         case loading, ready, failed
+    }
+
+    /// Whether clothes are falling on the real avatar right now.
+    enum Fitting: Equatable {
+        case idle, working(Double), failed(String)
     }
 
     private(set) var state: State = .loading
@@ -45,6 +53,29 @@ final class AvatarStore {
 
     let rig = AvatarRig()
 
+    /// Whoever is shown, with the light around it. Add this to a `RealityView`.
+    let scene = Entity()
+    private let figure = Entity()
+    private let plainLight = DirectionalLight()
+    private let studio = AvatarStudio.lights()
+
+    /// The user's real avatar. While there is one, it is shown instead of the rig.
+    private var twin: TwinAvatar?
+    var hasTwin: Bool { twin != nil }
+    var canDress: Bool { twin?.body != nil }
+
+    /// The scanned items the real avatar wears, from the inside out.
+    private(set) var worn: [ScannedItem] {
+        didSet { Self.save(worn, for: AppStorageKey.wornItems) }
+    }
+    private(set) var fitting: Fitting = .idle
+    /// Item -> how much room it leaves, per place.
+    private(set) var fits: [ScannedItem.ID: [Fit]] = [:]
+    /// What the avatar was last seen in, to go back to when an item cannot be put on.
+    private var shown: [ScannedItem] = []
+    private var dressing: Task<Void, Never>?
+    private var dressingNumber = 0
+
     /// What the avatar measures now, in centimetres.
     private(set) var sizes: BodyMeasurements = [:]
     /// What the avatar should measure.
@@ -62,8 +93,17 @@ final class AvatarStore {
         shape = savedShape
         outfit = Self.saved(Outfit.self, for: AppStorageKey.outfit) ?? Outfit()
         appearance = Self.saved(Appearance.self, for: AppStorageKey.avatarAppearance) ?? Appearance()
+        worn = Self.saved([ScannedItem].self, for: AppStorageKey.wornItems) ?? []
         // Avatars made before this flag existed still count.
         isScanned = UserDefaults.standard.bool(forKey: AppStorageKey.hasAvatar) || savedShape != BodyShape()
+
+        plainLight.light.intensity = 1500
+        plainLight.look(at: [0, 1, 0], from: [-1.5, 2.5, 2.5], relativeTo: nil)
+        figure.addChild(rig.root)
+        scene.addChild(figure)
+        scene.addChild(plainLight)
+        scene.addChild(studio)
+        studio.isEnabled = false
     }
 
     // MARK: Loading
@@ -79,6 +119,7 @@ final class AvatarStore {
 
     private func loadFiles() async {
         state = .loading
+        await loadTwin()
         do {
             try await rig.load()
             let tape = try await Task.detached { try AvatarTape.load() }.value
@@ -107,6 +148,98 @@ final class AvatarStore {
                 print("\(file ?? "nothing") failed to load: \(error)")
             }
         }
+    }
+
+    /// Turns whoever is shown around its vertical axis.
+    func turn(to radians: Float) {
+        figure.orientation = simd_quatf(angle: radians, axis: [0, 1, 0])
+    }
+
+    // MARK: The real avatar
+
+    /// Keeps the picked file and shows it, in the first trousers and the first shirt that came along.
+    func useTwin(from file: URL) async throws {
+        let items = try await ItemStore.adopt(try await TwinAvatar.save(from: file))
+        let first = [ItemKind.Slot.bottom, .top].compactMap { slot in items.first { $0.kind.slot == slot } }
+        if !first.isEmpty { worn = first }
+        show(try await TwinAvatar())
+        isScanned = true
+    }
+
+    func removeTwin() {
+        do {
+            try TwinAvatar.remove()
+            show(nil)
+        } catch {
+            print("Twin avatar could not be removed: \(error)")
+        }
+    }
+
+    /// Without it the simpler avatar still works.
+    private func loadTwin() async {
+        guard twin == nil, TwinAvatar.isSaved else { return }
+        do {
+            show(try await TwinAvatar())
+        } catch {
+            print("Twin avatar failed to load: \(error)")
+        }
+    }
+
+    /// Puts an item on, or takes it off. It replaces whatever was worn in the same place.
+    func toggle(_ item: ScannedItem) {
+        guard canDress, let slot = item.kind.slot else { return }
+        if worn.contains(where: { $0.id == item.id }) {
+            worn.removeAll { $0.id == item.id }
+        } else {
+            worn = (worn.filter { $0.kind.slot != slot } + [item]).sorted { ($0.kind.slot ?? .outer) < ($1.kind.slot ?? .outer) }
+        }
+        dressTwin()
+    }
+
+    /// For an item that is thrown out of the wardrobe.
+    func takeOff(_ item: ScannedItem) {
+        if worn.contains(where: { $0.id == item.id }) { toggle(item) }
+    }
+
+    /// The avatar keeps what it wore until the new clothes have fallen. A newer choice stops an older one.
+    private func dressTwin() {
+        dressing?.cancel()
+        dressingNumber += 1
+        guard let twin, let body = twin.body else { return }
+        let (items, number) = (worn, dressingNumber)
+        fitting = .working(0)
+        dressing = Task {
+            do {
+                let outfit = try await FittingRoom.dress(items, on: body, skin: twin.drawnSkin) { share in
+                    Task { @MainActor in self.report(share, for: number) }
+                }
+                try await twin.wear(outfit)
+                guard number == dressingNumber else { return }
+                fits = Dictionary(uniqueKeysWithValues: zip(items.map(\.id), outfit.layers.map(\.fit)))
+                shown = items
+                fitting = .idle
+            } catch {
+                guard number == dressingNumber, !(error is CancellationError) else { return }
+                print("Dressing failed: \(error)")
+                worn = shown
+                fitting = .failed((error as? FittingError)?.message ?? "Bajunya belum bisa dipakein. Coba sekali lagi.")
+            }
+        }
+    }
+
+    private func report(_ share: Double, for number: Int) {
+        guard number == dressingNumber, case .working(let last) = fitting, share > last else { return }
+        fitting = .working(share)
+    }
+
+    private func show(_ new: TwinAvatar?) {
+        twin?.root.removeFromParent()
+        twin = new
+        if let new { figure.addChild(new.root) }
+        rig.root.isEnabled = new == nil
+        plainLight.isEnabled = new == nil
+        studio.isEnabled = new != nil
+        dressTwin()
     }
 
     // MARK: Becoming the user

@@ -17,8 +17,13 @@ struct WardrobeView: View {
 
             if avatar.isScanned {
                 AvatarStage(avatar: avatar)
-                ScannedItemsRow(store: items) { isScanning = true }
-                OutfitControls(avatar: avatar)
+                    .overlay(alignment: .top) { FittingStatus(fitting: avatar.fitting) }
+                ScannedItemsRow(store: items, avatar: avatar) { isScanning = true }
+                if avatar.hasTwin {
+                    FitNotes(avatar: avatar)
+                } else {
+                    OutfitControls(avatar: avatar)
+                }
             } else {
                 VStack(spacing: 16) {
                     Text("Bikin avatarmu dulu, baru kita dandanin.")
